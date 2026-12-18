@@ -4,6 +4,11 @@
 
 Workflows and code I built for [MWS Digital](https://mwsdigital.in), my AI agents, automation and marketing agency in Noida, India. It has 16 n8n workflows and a website chatbot that runs in production.
 
+## Video walkthrough
+[![MWS Agency OS: 4-minute walkthrough on Loom](media/agency-os-loom-walkthrough.jpg)](https://www.loom.com/share/29c0c064603a48d3a3f5b4cd300f3cbf)
+
+**Agency OS in 4 minutes:** all 7 workflows (93 nodes), what each one does and how they hand work to each other. [Watch on Loom](https://www.loom.com/share/29c0c064603a48d3a3f5b4cd300f3cbf)
+
 > **Security note:** all API keys, passwords, tokens, chat IDs, private emails and phone numbers are removed. Credentials in the workflows are empty references: after import you connect your own. Placeholders look like `YOUR_TELEGRAM_CHAT_ID`, `owner@example.com` and `+91 XXXXX XXXXX`.
 
 ## Projects
@@ -12,7 +17,7 @@ Workflows and code I built for [MWS Digital](https://mwsdigital.in), my AI agent
 |---|---|---|
 | [**Website AI Chatbot**](website-chatbot/) | Live on [mwsdigital.in](https://mwsdigital.in). Answers questions about services and pricing in English, Hindi or Hinglish. Call-back leads go to HubSpot and the team gets a Telegram alert. Names and numbers never reach the AI. | Cloudflare Workers, Gemini API, HubSpot CRM API, Telegram Bot API, vanilla JS widget |
 | [**AI Services**](ai-services/) (7 workflows) | Six multi-client AI systems that the agency sells: lead responder, review & reputation, weekly content engine, website + Instagram DM chatbot, AI-search visibility audit, monthly report. | n8n, Gemini agents, Postgres (Supabase), Gmail, Telegram, Meta Graph API |
-| [**Agency OS**](agency-os/) (7 workflows) | How the agency runs itself: AI client onboarding, task engine, content QA with client sign-off, weekly client reports, lead scoring and nurture, an AI account manager for the inbox. | n8n, Gemini agents with tools and memory, Postgres, Gmail send-and-wait, Telegram |
+| [**Agency OS**](agency-os/) (7 workflows · [▶ video](https://www.loom.com/share/29c0c064603a48d3a3f5b4cd300f3cbf)) | How the agency runs itself: AI client onboarding, task engine, content QA with client sign-off, weekly client reports, lead scoring and nurture, an AI account manager for the inbox. | n8n, Gemini agents with tools and memory, Postgres, Gmail send-and-wait, Telegram |
 
 ## What these workflows demonstrate
 - **AI agents done properly:** structured output parsers (JSON), tools (a Postgres tool the agent can query), and per-conversation memory.

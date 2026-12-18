@@ -2,6 +2,8 @@
 
 These are internal operations workflows for a marketing agency. The workflows call each other through webhooks, and you can route their failures to `00-global-error-handler`.
 
+**Video walkthrough (4 min):** [watch on Loom](https://www.loom.com/share/29c0c064603a48d3a3f5b4cd300f3cbf). It goes through every workflow on the n8n canvas.
+
 | File | What it does | Trigger |
 |---|---|---|
 | `00-global-error-handler.json` | Sends a Telegram alert when any workflow fails. Set it as the *Error workflow* in each workflow's settings. | Error Trigger |
