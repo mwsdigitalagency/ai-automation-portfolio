@@ -1,0 +1,830 @@
+{
+  "name": "MWS AI · 1 AI Lead Responder",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⚡ AI Lead Responder\n**Capture:** `POST /webhook/ai/lead` (website, landing page, Meta/Google lead forms via free webhook) + a ready demo form.\n**AI:** qualifies every lead (score 0-100, hot/warm/cold, intent) and writes a personal reply + WhatsApp message.\n**Respond in < 1 min:** branded email to the lead + Telegram alert to the business owner with a **one-tap WhatsApp link** (free, no WhatsApp API).\n**Follow-up:** daily 11 AM, AI follow-ups every 2 days, max 3.\n**Multi-client:** send `client` (slug) in the body; brand & voice come from `svc_clients`.",
+        "width": 700,
+        "height": 330,
+        "color": 4
+      },
+      "id": "81cca2f6-508c-4537-a450-ca6e548a0932",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai/lead",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d2575fc7-25c8-41cc-a142-2ed8c81eb387",
+      "name": "Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -60
+      ],
+      "webhookId": "53559c87-1f87-4385-83d1-b1da604e3e81"
+    },
+    {
+      "parameters": {
+        "formTitle": "Get a free growth plan",
+        "formDescription": "Tell us what you need — we reply within minutes.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "requiredField": false,
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "Phone / WhatsApp",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "What do you need help with?",
+              "requiredField": true,
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-lead-demo",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks! You will hear from us in a minute. 🚀"
+            }
+          }
+        }
+      },
+      "id": "941c76a4-82e8-4c00-aebc-b56de53bd3da",
+      "name": "Demo Enquiry Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        120
+      ],
+      "webhookId": "6fd33627-8593-4259-8fca-b71dc6f29a83"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dc4ea61d-a0fb-4b8e-9172-b90e169238a5",
+              "name": "client_slug",
+              "value": "={{ $json.body?.client || $json.client || 'mws-digital' }}",
+              "type": "string"
+            },
+            {
+              "id": "8773d377-ffd7-4c3c-a133-3fc56949b9d1",
+              "name": "name",
+              "value": "={{ ($json.body?.name ?? $json.Name ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "0cd8dcb3-175e-47b0-bcef-c38b6173d063",
+              "name": "email",
+              "value": "={{ ($json.body?.email ?? $json.Email ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "8a9a8f9f-9b94-413c-b660-112b46267ba3",
+              "name": "phone",
+              "value": "={{ String($json.body?.phone ?? $json['Phone / WhatsApp'] ?? '').replace(/[^\\d+]/g, '') }}",
+              "type": "string"
+            },
+            {
+              "id": "92edc660-f39a-404e-9ef1-52d38db5f432",
+              "name": "message",
+              "value": "={{ $json.body?.message ?? $json['What do you need help with?'] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "213f0e51-54ff-4702-b4f1-bd3d3f73d47a",
+              "name": "source",
+              "value": "={{ $json.body?.source || ($json.body ? 'webhook' : 'demo form') }}",
+              "type": "string"
+            },
+            {
+              "id": "1469241c-3b47-4cc6-9291-ce34878aecf3",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7c994f43-2441-4f7e-92ef-aceb10ae674d",
+      "name": "Normalize Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "ba35c408-bf3a-4072-9c4c-725e0d964308",
+      "name": "Load Client Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        40
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "69c208b4-9822-4e70-a5e5-40f26c0b8468",
+              "leftValue": "={{ $('Normalize Lead').item.json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "16b883ad-71e8-4009-b3ea-937587878f5e",
+              "leftValue": "={{ $('Normalize Lead').item.json.phone }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "or"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "19c4cc8d-8425-4ed4-a021-33cb3dfc4c62",
+      "name": "Has Email or Phone?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Business: {{ $('Load Client Config').item.json.business_name }} ({{ $('Load Client Config').item.json.category }}, {{ $('Load Client Config').item.json.city }})\nServices: {{ $('Load Client Config').item.json.services }}\nBrand voice: {{ $('Load Client Config').item.json.brand_voice }}\n\nNEW LEAD\nName: {{ $('Normalize Lead').item.json.name }}\nSource: {{ $('Normalize Lead').item.json.source }}\nMessage: {{ $('Normalize Lead').item.json.message }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the sales assistant of the business described. Qualify the lead: score 0-100, tier hot (>=70: clear need + urgency/budget), warm (40-69), cold (<40, vague, spam). Write (1) a short personal email reply in simple HTML (<p>,<b>,<ul>,<li>) that references their need, gives one helpful next step and invites a quick call, starting with 'Hi <first name>,'; (2) a 1-3 line WhatsApp message the owner can send in one tap, friendly, in the same language as the lead. Never add a sign-off, name or signature — a branded signature is added automatically."
+        }
+      },
+      "id": "8bd2b011-000a-4403-bb54-03407870f8c5",
+      "name": "AI Lead Qualifier",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        960,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "c81e5e8f-e4d1-4e9b-8be2-f0c7ed9ea376",
+      "name": "Gemini · AI Lead Qualifier",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        920,
+        240
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"score\": 82,\n \"tier\": \"hot\",\n \"intent\": \"Wants more Google Maps calls\",\n \"is_spam\": false,\n \"summary\": \"Cafe owner, wants calls this month\",\n \"reply_subject\": \"Your free growth plan, Riya\",\n \"reply_html\": \"<p>Hi Riya,</p>\",\n \"whatsapp_message\": \"Hi Riya! ...\"\n}"
+      },
+      "id": "dd43709e-80c1-48ad-9310-d977fccbda49",
+      "name": "Parser · AI Lead Qualifier",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_leads (client_slug, name, email, phone, source, message, score, tier, intent, summary, status, first_response_seconds, last_contacted_at)\nVALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),$5,$6,$7,$8,$9,$10,'contacted', EXTRACT(EPOCH FROM now() - $11::timestamptz)::int, now())\nON CONFLICT (client_slug, COALESCE(NULLIF(email,''), phone)) DO UPDATE SET message = EXCLUDED.message, score = EXCLUDED.score, tier = EXCLUDED.tier,\n  intent = EXCLUDED.intent, summary = EXCLUDED.summary, last_contacted_at = now()\nRETURNING id, first_response_seconds;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Lead').item.json.client_slug, $('Normalize Lead').item.json.name, $('Normalize Lead').item.json.email, $('Normalize Lead').item.json.phone, $('Normalize Lead').item.json.source, $('Normalize Lead').item.json.message, $json.output.score, $json.output.is_spam ? 'cold' : $json.output.tier, $json.output.intent, $json.output.summary, $('Normalize Lead').item.json.received_at ] }}"
+        }
+      },
+      "id": "b24fd592-b9dd-43b5-85ae-062a2f111fc3",
+      "name": "Save Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1220,
+        20
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Branded email wrapper — logo/name header, title, body, CTA, signature, footer (brand from svc_clients)\nfunction brandEmail(B, o) {\n  const dark = B.brand_dark || '#06051A', acc = B.brand_color || '#FF6A4D';\n  const head = B.logo_url ? '<img src=\"' + B.logo_url + '\" alt=\"' + B.business_name + '\" width=\"170\" style=\"display:block;border:0;width:170px;height:auto\">'\n                          : '<span style=\"color:#fff;font-size:22px;font-weight:bold\">' + B.business_name + '</span>';\n  const wa = B.whatsapp ? 'https://wa.me/' + String(B.whatsapp).replace(/\\D/g, '') : '';\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 26px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + acc + ';color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + dark + ';padding:0 32px 24px;color:#fff;font-size:23px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + acc + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const contact = [B.phone ? '📞 ' + B.phone : '', wa ? '💬 <a href=\"' + wa + '\" style=\"color:#1d1d2b\">WhatsApp</a>' : '', B.website ? '🌐 <a href=\"' + B.website + '\" style=\"color:#1d1d2b\">' + B.website.replace(/^https?:\\/\\//, '').replace(/\\/$/, '') + '</a>' : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');\n  const sig = '<tr><td style=\"padding:4px 32px 26px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:16px;font-size:14px;line-height:1.7\"><b>' + (B.owner_name || B.business_name) + '</b><br><span style=\"color:' + acc + ';font-weight:bold\">' + B.business_name + '</span><br>' + contact + (B.city ? '<br><span style=\"color:#777\">' + B.city + '</span>' : '') + '</div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\"><span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + dark + ';padding:22px 32px\">' + head + '</td></tr>' + title\n    + '<tr><td style=\"padding:26px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>' + cta + sig\n    + '<tr><td style=\"background:' + dark + ';padding:14px 32px;color:#a9a8c3;font-size:12px\">© ' + new Date().getFullYear() + ' ' + B.business_name + (o.footer ? ' · ' + o.footer : '') + '</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\nconst waLink = (num, text) => num ? 'https://wa.me/' + String(num).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') + '?text=' + encodeURIComponent(text || '') : '';\n\nconst B = $('Load Client Config').item.json;\nconst L = $('Normalize Lead').item.json;\nconst o = $('AI Lead Qualifier').item.json.output;\nreturn { json: {\n  html: brandEmail(B, { preheader: o.reply_subject, bodyHtml: o.reply_html, ctaText: 'Chat with us on WhatsApp', ctaUrl: waLink(B.whatsapp, 'Hi, I just enquired about ' + (o.intent || 'your services')) }),\n  wa_link: waLink(L.phone, o.whatsapp_message),\n  tier_icon: { hot: '🔥', warm: '🌤', cold: '❄️' }[o.tier] || '•'\n} };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "bb71c420-a6ac-4938-9f2b-5e98c2d6fb27",
+      "name": "Build Reply + WhatsApp Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "33c724b3-b05c-4cfc-8332-8e330228dac4",
+              "leftValue": "={{ $('Normalize Lead').item.json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "8657d130-c7fb-4404-b4ef-cc4bc42c17e9",
+      "name": "Lead Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1700,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize Lead').item.json.email }}",
+        "subject": "={{ $('AI Lead Qualifier').item.json.output.reply_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Build Reply + WhatsApp Link').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "={{ $('Load Client Config').item.json.business_name }}"
+        }
+      },
+      "id": "1d76f396-cf57-4d28-a250-56ceb94d6161",
+      "name": "Email AI Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1940,
+        -140
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "0dbd89a5-410e-4481-a7fd-326d8ce1480c"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Client Config').item.json.telegram_chat_id }}",
+        "text": "={{ $('Build Reply + WhatsApp Link').item.json.tier_icon }} <b>New lead — {{ $('AI Lead Qualifier').item.json.output.tier.toUpperCase() }} ({{ $('AI Lead Qualifier').item.json.output.score }}/100)</b>\n<b>{{ $('Normalize Lead').item.json.name }}</b> · {{ $('Normalize Lead').item.json.phone }} · {{ $('Normalize Lead').item.json.email }}\nSource: {{ $('Normalize Lead').item.json.source }}\nNeed: {{ $('AI Lead Qualifier').item.json.output.intent }}\n\n{{ $('AI Lead Qualifier').item.json.output.summary }}\n\n{{ $('Build Reply + WhatsApp Link').item.json.wa_link ? '👉 <a href=\"' + $('Build Reply + WhatsApp Link').item.json.wa_link + '\">Send AI WhatsApp reply (1 tap)</a>' : '' }}\n⏱ Responded in {{ $('Save Lead').item.json.first_response_seconds }}s",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "60a30d4e-0270-44ab-8fbb-9b707ef8cce7",
+      "name": "Alert Owner (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2180,
+        20
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "eeaf1cc3-5e28-4e26-934c-ba8e9728e9e0"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 11
+            }
+          ]
+        }
+      },
+      "id": "07c154ec-8f72-4ae7-bb37-4640f10ccd8b",
+      "name": "Daily 11 AM · Follow-ups",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT l.*, c.business_name, c.services, c.brand_voice FROM svc_leads l JOIN svc_clients c ON c.slug = l.client_slug\nWHERE c.active AND l.tier IN ('hot','warm') AND l.status = 'contacted' AND l.email IS NOT NULL\n  AND l.follow_ups < 3 AND l.last_contacted_at < now() - interval '2 days' LIMIT 30;",
+        "options": {}
+      },
+      "id": "40c4cc26-6ba3-4c55-8379-14db4312d688",
+      "name": "Leads Due Follow-up",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        520
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b5519487-8e41-4aa7-85e8-a25bb7dc618a",
+              "name": "client_slug",
+              "value": "={{ $json.client_slug }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a054b2fe-4f72-4609-81af-70ec96af26ae",
+      "name": "Set Client Slug",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "a0af95bd-5763-4ab6-a2d0-4ddf8f61c6e1",
+      "name": "Client Config · Follow-up",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        520
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Business: {{ $('Leads Due Follow-up').item.json.business_name }} — services: {{ $('Leads Due Follow-up').item.json.services }}\nLead: {{ $('Leads Due Follow-up').item.json.name }}\nTheir need: {{ $('Leads Due Follow-up').item.json.message }}\nFollow-up number: {{ $('Leads Due Follow-up').item.json.follow_ups + 1 }} of 3",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Write a short, value-first follow-up email in simple HTML starting with 'Hi <first name>,'. #1: one practical tip for their need. #2: a short generic success example (no fake names or numbers). #3: polite last check-in. Never pushy. Never add a sign-off, name or signature — a branded signature is added automatically."
+        }
+      },
+      "id": "b7cb73f4-fb80-4d62-8a31-10949421e52b",
+      "name": "AI Follow-up Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        960,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.6
+        }
+      },
+      "id": "de5787a4-851b-4182-95fc-eb21488dc3a0",
+      "name": "Gemini · AI Follow-up Writer",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        920,
+        720
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"subject\": \"Quick idea for you\",\n \"html\": \"<p>Hi ...</p>\"\n}"
+      },
+      "id": "6568dda3-e1b9-4533-8504-cbe3325873de",
+      "name": "Parser · AI Follow-up Writer",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Branded email wrapper — logo/name header, title, body, CTA, signature, footer (brand from svc_clients)\nfunction brandEmail(B, o) {\n  const dark = B.brand_dark || '#06051A', acc = B.brand_color || '#FF6A4D';\n  const head = B.logo_url ? '<img src=\"' + B.logo_url + '\" alt=\"' + B.business_name + '\" width=\"170\" style=\"display:block;border:0;width:170px;height:auto\">'\n                          : '<span style=\"color:#fff;font-size:22px;font-weight:bold\">' + B.business_name + '</span>';\n  const wa = B.whatsapp ? 'https://wa.me/' + String(B.whatsapp).replace(/\\D/g, '') : '';\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 26px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + acc + ';color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + dark + ';padding:0 32px 24px;color:#fff;font-size:23px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + acc + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const contact = [B.phone ? '📞 ' + B.phone : '', wa ? '💬 <a href=\"' + wa + '\" style=\"color:#1d1d2b\">WhatsApp</a>' : '', B.website ? '🌐 <a href=\"' + B.website + '\" style=\"color:#1d1d2b\">' + B.website.replace(/^https?:\\/\\//, '').replace(/\\/$/, '') + '</a>' : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');\n  const sig = '<tr><td style=\"padding:4px 32px 26px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:16px;font-size:14px;line-height:1.7\"><b>' + (B.owner_name || B.business_name) + '</b><br><span style=\"color:' + acc + ';font-weight:bold\">' + B.business_name + '</span><br>' + contact + (B.city ? '<br><span style=\"color:#777\">' + B.city + '</span>' : '') + '</div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\"><span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + dark + ';padding:22px 32px\">' + head + '</td></tr>' + title\n    + '<tr><td style=\"padding:26px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>' + cta + sig\n    + '<tr><td style=\"background:' + dark + ';padding:14px 32px;color:#a9a8c3;font-size:12px\">© ' + new Date().getFullYear() + ' ' + B.business_name + (o.footer ? ' · ' + o.footer : '') + '</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\nconst waLink = (num, text) => num ? 'https://wa.me/' + String(num).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') + '?text=' + encodeURIComponent(text || '') : '';\n\nconst B = $('Client Config · Follow-up').item.json;\nconst o = $('AI Follow-up Writer').item.json.output;\nreturn { json: { html: brandEmail(B, { preheader: o.subject, bodyHtml: o.html, ctaText: 'Reply on WhatsApp', ctaUrl: waLink(B.whatsapp, 'Hi, following up on my enquiry') }) } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "5f457b68-04dc-4d06-89aa-65ffbdaa2250",
+      "name": "Brand Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Leads Due Follow-up').item.json.email }}",
+        "subject": "={{ $('AI Follow-up Writer').item.json.output.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "={{ $('Client Config · Follow-up').item.json.business_name }}"
+        }
+      },
+      "id": "7748d70f-9cc1-4d16-9dc2-54053d20f5f6",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1460,
+        500
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "534159cf-6ca1-4599-b233-5de97bac18b5"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE svc_leads SET follow_ups = follow_ups + 1, last_contacted_at = now(), status = CASE WHEN follow_ups + 1 >= 3 THEN 'nurture_done' ELSE status END WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Leads Due Follow-up').item.json.id ] }}"
+        }
+      },
+      "id": "e76b6d76-3ba3-4e8b-be5e-d14d97738882",
+      "name": "Update Follow-up Count",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1700,
+        500
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gemini · AI Lead Qualifier": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Lead Qualifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · AI Lead Qualifier": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Lead Qualifier",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo Enquiry Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "Load Client Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Client Config": {
+      "main": [
+        [
+          {
+            "node": "Has Email or Phone?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Email or Phone?": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Qualifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Qualifier": {
+      "main": [
+        [
+          {
+            "node": "Save Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead": {
+      "main": [
+        [
+          {
+            "node": "Build Reply + WhatsApp Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reply + WhatsApp Link": {
+      "main": [
+        [
+          {
+            "node": "Lead Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Email AI Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Owner (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email AI Reply": {
+      "main": [
+        [
+          {
+            "node": "Alert Owner (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini · AI Follow-up Writer": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Follow-up Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · AI Follow-up Writer": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Follow-up Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 11 AM · Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Leads Due Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leads Due Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Set Client Slug",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Client Slug": {
+      "main": [
+        [
+          {
+            "node": "Client Config · Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client Config · Follow-up": {
+      "main": [
+        [
+          {
+            "node": "AI Follow-up Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Follow-up Writer": {
+      "main": [
+        [
+          {
+            "node": "Brand Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brand Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Update Follow-up Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

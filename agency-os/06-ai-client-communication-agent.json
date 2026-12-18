@@ -1,0 +1,578 @@
+{
+  "name": "MWS OS · 06 AI Client Communication Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 6️⃣ AI Client Communication Agent\n**Trigger:** new unread email in the agency Gmail inbox (polls every 5 min).\n**Context:** sender matched against `clients` table.\n**AI Account-Manager agent** with a **Postgres tool** (live task/content status) + **conversation memory** per email thread → classifies intent, sentiment & urgency and drafts the reply.\n**Guardrails:** auto-send only for routine, positive/neutral, low-urgency requests; everything else becomes a Gmail draft + Telegram escalation (human-in-the-loop).\n**Unknown senders** are forwarded to the Lead workflow.",
+        "height": 340,
+        "width": 720,
+        "color": 4
+      },
+      "id": "eed0d7be-484d-4650-ba19-a21163d61b7e",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 5,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "-category:promotions -category:social -from:me",
+          "readStatus": "unread"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "9f4b7962-9863-46b5-b4bc-2206adabda6b",
+      "name": "New Client Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        304
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d944a510-900d-4456-bd1c-c505015f3e88",
+              "name": "message_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "96e64c01-0e97-47a8-89a3-1ed4a3ed4b44",
+              "name": "thread_id",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "b49f0e68-9437-4df9-98d0-03690440c583",
+              "name": "from_email",
+              "value": "={{ $json.from.value[0].address.toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "3677ee1b-1d92-4162-96cd-eafe486caeae",
+              "name": "from_name",
+              "value": "={{ $json.from.value[0].name }}",
+              "type": "string"
+            },
+            {
+              "id": "d7bc8b1e-0484-4752-a52e-2d1a4e9e6cfe",
+              "name": "subject",
+              "value": "={{ $json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "bfcab99f-b1c9-4975-a51f-8201ab5b73e2",
+              "name": "body",
+              "value": "={{ ($json.text || '').slice(0, 4000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0529aa83-35d2-4648-97cb-b4fa7e3b7929",
+      "name": "Parse Email",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        48,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, business_name, contact_name, brand_voice, services FROM clients WHERE email = $1 LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.from_email ] }}"
+        }
+      },
+      "id": "49af386e-48a8-462b-9bcf-f6c88951b547",
+      "name": "Find Client",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        288,
+        304
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "79bd804c-2caa-4115-9180-dc9b689b6e2d",
+              "leftValue": "={{ $json.id }}",
+              "operator": {
+                "type": "number",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c4f86132-d8b5-435b-acdb-9b7146673c0c",
+      "name": "Is Existing Client?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        528,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mws-new-lead",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Parse Email').item.json.from_name, email: $('Parse Email').item.json.from_email, message: $('Parse Email').item.json.subject + ' — ' + $('Parse Email').item.json.body, source: 'inbound email' }) }}",
+        "options": {}
+      },
+      "id": "2d58ade5-555d-4d68-b3fb-e3d6f2134f85",
+      "name": "Forward to Lead Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        768,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Client: {{ $json.business_name }} (client_id: {{ $json.id }})\nServices: {{ $json.services }}\nFrom: {{ $('Parse Email').item.json.from_name }}\nSubject: {{ $('Parse Email').item.json.subject }}\n\nEMAIL:\n{{ $('Parse Email').item.json.body }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the AI account manager for MWS Digital. Use the get_client_status tool to check real task and content status before answering any question about progress, deliverables or timelines — never guess. Classify intent (status_update | content_feedback | new_request | billing | complaint | meeting | other), sentiment (positive|neutral|negative) and urgency (low|medium|high). Draft a helpful reply in simple HTML matching the client's tone, signed 'Team MWS Digital'. Set can_auto_reply=true ONLY for routine status/meeting questions you fully answered from tool data. Billing, complaints, scope changes and anything negative → false."
+        }
+      },
+      "id": "1620e343-a6c1-44e0-b7b4-f8f2c13b2512",
+      "name": "AI Account Manager",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        768,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.3
+        },
+        "modelName": "models/gemini-3.5-flash-lite"
+      },
+      "id": "8a40cab3-1f69-487c-9024-123a91981dc7",
+      "name": "Gemini Flash-Lite",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        688,
+        512
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Parse Email').item.json.thread_id }}",
+        "contextWindowLength": 8
+      },
+      "id": "6875aeaa-0809-4a17-afa9-73f8795c9b6f",
+      "name": "Thread Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        832,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Returns the client's open/recent tasks and content pipeline. Input: numeric client_id.",
+        "operation": "executeQuery",
+        "query": "SELECT 'task' AS type, title AS item, status, due_date::text AS date FROM tasks WHERE client_id = $1 AND (status <> 'done' OR completed_at > now() - interval '14 days')\nUNION ALL\nSELECT 'content', platform || ': ' || left(caption, 60), status, COALESCE(scheduled_for::text, '') FROM content WHERE client_id = $1 AND created_at > now() - interval '30 days'\nORDER BY 1, 4 LIMIT 40;",
+        "options": {
+          "queryReplacement": "={{ $fromAI('client_id', 'numeric id of the client', 'number') }}"
+        }
+      },
+      "id": "ee49e275-d812-4f40-8fb9-883fb1f968cc",
+      "name": "get_client_status",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "position": [
+        976,
+        512
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"intent\": \"status_update\",\n  \"sentiment\": \"neutral\",\n  \"urgency\": \"low\",\n  \"can_auto_reply\": true,\n  \"summary\": \"Asked when reels go live\",\n  \"reply_html\": \"<p>Hi ...</p>\"\n}"
+      },
+      "id": "22042a47-4f29-4832-9f90-4e4e2bacaeb1",
+      "name": "Reply JSON Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO communications (client_id, direction, channel, subject, body, intent, sentiment, handled_by)\nVALUES ($1,'inbound','email',$2,$3,$4,$5, CASE WHEN $6::boolean THEN 'ai' ELSE 'human' END);",
+        "options": {
+          "queryReplacement": "={{ [ $('Find Client').item.json.id, $('Parse Email').item.json.subject, $('Parse Email').item.json.body, $json.output.intent, $json.output.sentiment, $json.output.can_auto_reply ] }}"
+        }
+      },
+      "id": "a94bb413-5d09-4263-bc33-577eb7b7066f",
+      "name": "Log Inbound Message",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1216,
+        272
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a264e717-0fbe-40c6-ba42-1422cd6b8d1f",
+              "leftValue": "={{ $('AI Account Manager').item.json.output.can_auto_reply }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "56f8a4e4-2783-4b34-94b3-7edd4d1cdefb",
+              "leftValue": "={{ $('AI Account Manager').item.json.output.sentiment }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "negative"
+            },
+            {
+              "id": "6824bf0e-5b1e-4532-a1c0-be46989dd0fd",
+              "leftValue": "={{ $('AI Account Manager').item.json.output.urgency }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "high"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "397eed74-c863-438d-a1f2-c266652836f4",
+      "name": "Safe to Auto-Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1456,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Parse Email').item.json.message_id }}",
+        "message": "={{ $('AI Account Manager').item.json.output.reply_html }}",
+        "options": {
+          "appendAttribution": false
+        },
+        "authentication": "oAuth2"
+      },
+      "id": "0b0ed1bb-ea1d-4aa5-beb3-93396b78f11b",
+      "name": "Auto-Reply in Thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1696,
+        160
+      ],
+      "webhookId": "04e438bb-3b80-4862-92da-42893cb823bd",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: {{ $('Parse Email').item.json.subject }}",
+        "emailType": "html",
+        "message": "={{ $('AI Account Manager').item.json.output.reply_html }}",
+        "options": {
+          "threadId": "={{ $('Parse Email').item.json.thread_id }}",
+          "sendTo": "={{ $('Parse Email').item.json.from_email }}"
+        },
+        "authentication": "oAuth2"
+      },
+      "id": "dc67d6e2-4c4b-41ba-a25c-acbb31b5a679",
+      "name": "Create Draft for Review",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1696,
+        368
+      ],
+      "webhookId": "10c49eea-92fd-46a7-a10c-aaf348fd8f29",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🧑‍💼 <b>Needs your review</b> — {{ $('Find Client').item.json.business_name }}\nIntent: {{ $('AI Account Manager').item.json.output.intent }} · Sentiment: {{ $('AI Account Manager').item.json.output.sentiment }} · Urgency: {{ $('AI Account Manager').item.json.output.urgency }}\n\n{{ $('AI Account Manager').item.json.output.summary }}\n\nAI draft is waiting in Gmail Drafts.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "fc84a4ca-3e2f-4296-b825-43242406f5b1",
+      "name": "Escalate to Human",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1936,
+        368
+      ],
+      "webhookId": "eb85bc2c-3c40-4cd6-b195-8ab84aaadbd1",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Thread Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Account Manager",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_client_status": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Account Manager",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply JSON Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Account Manager",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Client Email": {
+      "main": [
+        [
+          {
+            "node": "Parse Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Email": {
+      "main": [
+        [
+          {
+            "node": "Find Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Client": {
+      "main": [
+        [
+          {
+            "node": "Is Existing Client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Existing Client?": {
+      "main": [
+        [
+          {
+            "node": "AI Account Manager",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forward to Lead Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Account Manager": {
+      "main": [
+        [
+          {
+            "node": "Log Inbound Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Inbound Message": {
+      "main": [
+        [
+          {
+            "node": "Safe to Auto-Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to Auto-Reply?": {
+      "main": [
+        [
+          {
+            "node": "Auto-Reply in Thread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Draft for Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Draft for Review": {
+      "main": [
+        [
+          {
+            "node": "Escalate to Human",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Flash-Lite": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Account Manager",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

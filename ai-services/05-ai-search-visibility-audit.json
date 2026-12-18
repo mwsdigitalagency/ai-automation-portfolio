@@ -1,0 +1,643 @@
+{
+  "name": "MWS AI · 5 AI Search Visibility Audit",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🔎 AI Search Visibility Audit (lead magnet + monthly service)\nChecks how ready a business website is to be **found and quoted by ChatGPT, Gemini, Perplexity & Google AI Overviews**: title/meta, headings, LocalBusiness & FAQ schema, NAP (name/address/phone), FAQ content, word depth, robots.txt rules for AI crawlers (GPTBot, Google-Extended, PerplexityBot…), llms.txt.\nAI auditor scores 0-100, lists prioritised fixes and **writes the fixes**: 5 FAQs, LocalBusiness JSON-LD, llms.txt draft. Branded report emailed; form submissions also become leads.\nℹ️ It audits *readiness* — it does not query ChatGPT itself (no free API for that).",
+        "width": 720,
+        "height": 330,
+        "color": 4
+      },
+      "id": "5338ca1e-f5a0-44c1-a0c1-25883100203f",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Free AI Search Visibility Audit",
+        "formDescription": "Find out if ChatGPT & Google AI can find and recommend your business.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Business name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Website URL",
+              "requiredField": true,
+              "placeholder": "https://"
+            },
+            {
+              "fieldLabel": "City",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Business category",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Your email",
+              "requiredField": true,
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "Your WhatsApp",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-search-audit",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks! Your AI search report will reach your inbox in 1-2 minutes. 📩"
+            }
+          }
+        }
+      },
+      "id": "7bc08f44-ba36-45ca-be6b-5c258a5dfd62",
+      "name": "Free AI Search Audit Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c057eb68-5b95-4fdf-bca5-5a70295c7e93"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai/seo-audit",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "bb4c7c2a-1347-4661-9931-2d60596c7c14",
+      "name": "Audit Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "webhookId": "42955fed-15d5-4ada-8161-f221f71f89ae"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cb4eb5ee-6d61-439d-893e-a2e551391c8d",
+              "name": "client_slug",
+              "value": "={{ $json.body?.client || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "8fb88985-c4cb-4e64-b014-69180d4d7a70",
+              "name": "business",
+              "value": "={{ $json.body?.business ?? $json['Business name'] }}",
+              "type": "string"
+            },
+            {
+              "id": "22c087c5-55b4-4d77-ae66-98af610541f0",
+              "name": "url",
+              "value": "={{ (u => (u.startsWith('http') ? u : 'https://' + u).replace(/\\/+$/, ''))(String($json.body?.url ?? $json['Website URL'] ?? '').trim()) }}",
+              "type": "string"
+            },
+            {
+              "id": "37f26b68-2482-462c-9915-fe9c24d904e8",
+              "name": "city",
+              "value": "={{ $json.body?.city ?? $json.City ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "3b462069-26b1-4055-a2c3-db8d4e6b8054",
+              "name": "category",
+              "value": "={{ $json.body?.category ?? $json['Business category'] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "2ffc9465-a3fa-4f8f-af7f-e91476fc6e48",
+              "name": "email",
+              "value": "={{ ($json.body?.email ?? $json['Your email'] ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "3aed0f29-8a9b-48ca-83d1-d64e2b2a5de8",
+              "name": "phone",
+              "value": "={{ String($json.body?.phone ?? $json['Your WhatsApp'] ?? '').replace(/[^\\d+]/g, '') }}",
+              "type": "string"
+            },
+            {
+              "id": "c6ed5767-b5a6-4e64-a84f-3537157a5694",
+              "name": "from_form",
+              "value": "={{ !$json.body }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7dccbbdb-50d1-4062-a0ac-6ced5dcd750e",
+      "name": "Normalize Audit",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "fullResponse": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "f4866784-73d8-465a-8f39-f7523e87df5e",
+      "name": "Fetch Homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalize Audit').item.json.url }}/robots.txt",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "fullResponse": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "5ef8c36e-6cc8-47d9-83c7-9ea662ee90bf",
+      "name": "Fetch robots.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Normalize Audit').item.json.url }}/llms.txt",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "fullResponse": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "7a28c9a6-101b-4920-9e3f-133f546558fa",
+      "name": "Fetch llms.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst A = $('Normalize Audit').item.json;\nconst home = $('Fetch Homepage').item.json, robots = $('Fetch robots.txt').item.json, llms = $('Fetch llms.txt').item.json;\nconst html = String(home.data || home.body || '');\nconst ok = s => (s.statusCode || 0) >= 200 && (s.statusCode || 0) < 300;\nconst pick = re => (html.match(re) || [])[1] || '';\nconst text = html.replace(/<script[\\s\\S]*?<\\/script>|<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\nconst ld = [...html.matchAll(/<script[^>]+application\\/ld\\+json[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(m => m[1]).join(' ');\nconst types = [...new Set((ld.match(/\"@type\"\\s*:\\s*\"([^\"]+)\"/g) || []).map(s => s.split('\"')[3]))];\nconst rob = String(robots.data || '');\nconst blocked = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'Google-Extended', 'PerplexityBot', 'ClaudeBot', 'CCBot'].filter(b => new RegExp('User-agent:\\\\s*' + b + '[\\\\s\\\\S]*?Disallow:\\\\s*/\\\\s*($|\\\\n)', 'i').test(rob));\nconst signals = {\n  reachable: ok(home), https: A.url.startsWith('https'),\n  title: pick(/<title[^>]*>([^<]*)<\\/title>/i).trim(),\n  meta_description: pick(/<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']*)/i),\n  h1: (html.match(/<h1[\\s>]/gi) || []).length, h2: (html.match(/<h2[\\s>]/gi) || []).length,\n  word_count: text ? text.split(' ').length : 0,\n  schema_types: types, has_local_business_schema: types.some(t => /LocalBusiness|Organization|ProfessionalService|Store|Restaurant|Dentist|MedicalBusiness/i.test(t)),\n  has_faq_schema: types.includes('FAQPage'), has_faq_section: /faq|frequently asked/i.test(text),\n  mentions_city: A.city ? text.toLowerCase().includes(A.city.toLowerCase()) : null,\n  has_phone: /(\\+91[\\s-]?)?[6-9]\\d{4}[\\s-]?\\d{5}/.test(text), has_og_tags: /property=[\"']og:title/i.test(html),\n  robots_found: ok(robots), ai_bots_blocked: blocked, llms_txt_found: ok(llms) && !/<html/i.test(String(llms.data || '')),\n  text_sample: text.slice(0, 2500)\n};\nreturn { json: { ...A, signals } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "6602e9c9-b231-4c11-9662-42ebb3d81e26",
+      "name": "Extract AI-Readiness Signals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = 'mws-digital';",
+        "options": {}
+      },
+      "id": "c63b1f69-7051-487f-80b3-e81a805d6d4c",
+      "name": "Load Agency Brand",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1440,
+        80
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Business: {{ $('Extract AI-Readiness Signals').item.json.business }} — {{ $('Extract AI-Readiness Signals').item.json.category }} in {{ $('Extract AI-Readiness Signals').item.json.city }}\nWebsite: {{ $('Extract AI-Readiness Signals').item.json.url }}\nSignals (JSON): {{ JSON.stringify($('Extract AI-Readiness Signals').item.json.signals) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an AI-search (AEO/GEO) and local SEO auditor. Using ONLY the signals given, score AI-search readiness 0-100 (be fair; unreachable site = low). Explain in plain English for a business owner. Give 5-7 prioritised fixes (priority high/medium/low, why it matters for ChatGPT/Google AI, how to fix). Then write ready-to-use assets: 5 FAQ Q&As customers in that city would ask, a LocalBusiness JSON-LD (use placeholders like [PHONE] where unknown — never invent facts), and a short llms.txt draft. Always remind them to keep their Google Business Profile complete and collect reviews."
+        }
+      },
+      "id": "53e20461-65ec-48ed-bb57-a81557db73a7",
+      "name": "AI Search Auditor",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "c48a4620-5a5d-4fd3-86f7-027b895f6d2f",
+      "name": "Gemini · AI Search Auditor",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1640,
+        280
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"score\": 54,\n \"verdict\": \"One-line verdict\",\n \"summary_html\": \"<p>...</p>\",\n \"fixes\": [\n  {\n   \"priority\": \"high\",\n   \"issue\": \"...\",\n   \"why\": \"...\",\n   \"fix\": \"...\"\n  }\n ],\n \"faqs\": [\n  {\n   \"q\": \"...\",\n   \"a\": \"...\"\n  }\n ],\n \"local_business_schema\": \"{ \\\"@context\\\": \\\"https://schema.org\\\", ... }\",\n \"llms_txt\": \"# Business name ...\"\n}"
+      },
+      "id": "c41043e6-b71e-4c87-a1b0-c98e8fc396eb",
+      "name": "Parser · AI Search Auditor",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Branded email wrapper — logo/name header, title, body, CTA, signature, footer (brand from svc_clients)\nfunction brandEmail(B, o) {\n  const dark = B.brand_dark || '#06051A', acc = B.brand_color || '#FF6A4D';\n  const head = B.logo_url ? '<img src=\"' + B.logo_url + '\" alt=\"' + B.business_name + '\" width=\"170\" style=\"display:block;border:0;width:170px;height:auto\">'\n                          : '<span style=\"color:#fff;font-size:22px;font-weight:bold\">' + B.business_name + '</span>';\n  const wa = B.whatsapp ? 'https://wa.me/' + String(B.whatsapp).replace(/\\D/g, '') : '';\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 26px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + acc + ';color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + dark + ';padding:0 32px 24px;color:#fff;font-size:23px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + acc + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const contact = [B.phone ? '📞 ' + B.phone : '', wa ? '💬 <a href=\"' + wa + '\" style=\"color:#1d1d2b\">WhatsApp</a>' : '', B.website ? '🌐 <a href=\"' + B.website + '\" style=\"color:#1d1d2b\">' + B.website.replace(/^https?:\\/\\//, '').replace(/\\/$/, '') + '</a>' : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');\n  const sig = '<tr><td style=\"padding:4px 32px 26px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:16px;font-size:14px;line-height:1.7\"><b>' + (B.owner_name || B.business_name) + '</b><br><span style=\"color:' + acc + ';font-weight:bold\">' + B.business_name + '</span><br>' + contact + (B.city ? '<br><span style=\"color:#777\">' + B.city + '</span>' : '') + '</div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\"><span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + dark + ';padding:22px 32px\">' + head + '</td></tr>' + title\n    + '<tr><td style=\"padding:26px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>' + cta + sig\n    + '<tr><td style=\"background:' + dark + ';padding:14px 32px;color:#a9a8c3;font-size:12px\">© ' + new Date().getFullYear() + ' ' + B.business_name + (o.footer ? ' · ' + o.footer : '') + '</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\nconst waLink = (num, text) => num ? 'https://wa.me/' + String(num).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') + '?text=' + encodeURIComponent(text || '') : '';\n\nconst B = $('Load Agency Brand').item.json;\nconst A = $('Extract AI-Readiness Signals').item.json;\nconst o = $('AI Search Auditor').item.json.output;\nconst color = o.score >= 75 ? '#1a9e5f' : o.score >= 50 ? '#e0a100' : '#d64545';\nconst esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');\nconst fixes = (o.fixes || []).map(f => '<li><b>[' + String(f.priority).toUpperCase() + '] ' + f.issue + '</b><br>' + f.why + '<br><i>Fix:</i> ' + f.fix + '</li>').join('');\nconst faqs = (o.faqs || []).map(f => '<p><b>Q: ' + f.q + '</b><br>A: ' + f.a + '</p>').join('');\nconst body = '<p style=\"font-size:42px;font-weight:bold;color:' + color + ';margin:0\">' + o.score + '<span style=\"font-size:18px;color:#888\">/100</span></p><p><b>' + o.verdict + '</b></p>' + o.summary_html\n  + '<h3>🔧 Priority fixes</h3><ul>' + fixes + '</ul><h3>❓ FAQs to add to your website</h3>' + faqs\n  + '<h3>🧩 LocalBusiness schema (paste in &lt;head&gt;)</h3><pre style=\"background:#f4f4fb;padding:12px;border-radius:8px;white-space:pre-wrap;font-size:12px\">' + esc(o.local_business_schema) + '</pre>'\n  + '<h3>🤖 llms.txt draft</h3><pre style=\"background:#f4f4fb;padding:12px;border-radius:8px;white-space:pre-wrap;font-size:12px\">' + esc(o.llms_txt) + '</pre>'\n  + '<p>Want us to implement these fixes for you? Reply to this email or tap below.</p>';\nreturn { json: { html: brandEmail(B, { title: 'AI Search Visibility Report<br><span style=\"font-size:15px;font-weight:normal;color:#c9c8e0\">' + A.business + ' · ' + A.url + '</span>', preheader: 'Your AI search score: ' + o.score + '/100', bodyHtml: body,\n  ctaText: 'Fix it with MWS Digital', ctaUrl: 'https://wa.me/' + B.whatsapp + '?text=' + encodeURIComponent('Hi, I got my AI search report (' + o.score + '/100) for ' + A.business) }) } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "b5fb7859-3be7-4c3f-97da-bd3e204ec255",
+      "name": "Build Audit Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1940,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_seo_audits (client_slug, business, url, email, score, findings) VALUES (NULLIF($1,''),$2,$3,$4,$5,$6::jsonb) RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract AI-Readiness Signals').item.json.client_slug, $('Extract AI-Readiness Signals').item.json.business, $('Extract AI-Readiness Signals').item.json.url, $('Extract AI-Readiness Signals').item.json.email, $('AI Search Auditor').item.json.output.score, JSON.stringify({ signals: $('Extract AI-Readiness Signals').item.json.signals, ai: $('AI Search Auditor').item.json.output }) ] }}"
+        }
+      },
+      "id": "3532e8a5-557a-4643-b11d-ab21358e9507",
+      "name": "Save Audit",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2180,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Extract AI-Readiness Signals').item.json.email }}",
+        "subject": "=Your AI Search Visibility score: {{ $('AI Search Auditor').item.json.output.score }}/100 — {{ $('Extract AI-Readiness Signals').item.json.business }}",
+        "emailType": "html",
+        "message": "={{ $('Build Audit Report').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "5e82dfe6-263f-41f3-bd93-5e1b4cafcbcb",
+      "name": "Email Audit Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2420,
+        60
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "1b8b35df-ac2e-4689-9ee7-66b877404ce2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d35551b3-a7e1-4dea-bcc5-b5525a02e75a",
+              "leftValue": "={{ $('Extract AI-Readiness Signals').item.json.from_form }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "2dfbce58-edd0-4d28-ad25-d611d8b8f9bd",
+      "name": "From Public Form?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2660,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_leads (client_slug, name, email, phone, source, message, tier, status, score)\nVALUES ('mws-digital', $1, $2, NULLIF($3,''), 'ai search audit', $4, 'warm', 'contacted', $5)\nON CONFLICT (client_slug, COALESCE(NULLIF(email,''), phone)) DO UPDATE SET message = EXCLUDED.message, last_contacted_at = now() RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Extract AI-Readiness Signals').item.json.business, $('Extract AI-Readiness Signals').item.json.email, $('Extract AI-Readiness Signals').item.json.phone, 'Requested AI search audit for ' + $('Extract AI-Readiness Signals').item.json.url + ' (score ' + $('AI Search Auditor').item.json.output.score + ')', $('AI Search Auditor').item.json.output.score ] }}"
+        }
+      },
+      "id": "4ec637cc-2256-482f-8e36-b98a64d35b08",
+      "name": "Save as MWS Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2900,
+        -20
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Agency Brand').item.json.telegram_chat_id }}",
+        "text": "=🔎 <b>New AI-search audit lead</b>\n{{ $('Extract AI-Readiness Signals').item.json.business }} ({{ $('Extract AI-Readiness Signals').item.json.city }})\n{{ $('Extract AI-Readiness Signals').item.json.url }}\nScore: <b>{{ $('AI Search Auditor').item.json.output.score }}/100</b> — {{ $('AI Search Auditor').item.json.output.verdict }}\n✉️ {{ $('Extract AI-Readiness Signals').item.json.email }} · 📞 {{ $('Extract AI-Readiness Signals').item.json.phone || '—' }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "634fe1a9-f720-4fe0-aa79-53fb15feb2ee",
+      "name": "Alert MWS (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3140,
+        -20
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "61246ee8-476f-4997-aa0a-9d4ca753033e"
+    }
+  ],
+  "connections": {
+    "Gemini · AI Search Auditor": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Search Auditor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · AI Search Auditor": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Search Auditor",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Free AI Search Audit Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Audit": {
+      "main": [
+        [
+          {
+            "node": "Fetch Homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Homepage": {
+      "main": [
+        [
+          {
+            "node": "Fetch robots.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch robots.txt": {
+      "main": [
+        [
+          {
+            "node": "Fetch llms.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch llms.txt": {
+      "main": [
+        [
+          {
+            "node": "Extract AI-Readiness Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract AI-Readiness Signals": {
+      "main": [
+        [
+          {
+            "node": "Load Agency Brand",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Agency Brand": {
+      "main": [
+        [
+          {
+            "node": "AI Search Auditor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Search Auditor": {
+      "main": [
+        [
+          {
+            "node": "Build Audit Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Audit Report": {
+      "main": [
+        [
+          {
+            "node": "Save Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Audit": {
+      "main": [
+        [
+          {
+            "node": "Email Audit Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Audit Report": {
+      "main": [
+        [
+          {
+            "node": "From Public Form?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From Public Form?": {
+      "main": [
+        [
+          {
+            "node": "Save as MWS Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save as MWS Lead": {
+      "main": [
+        [
+          {
+            "node": "Alert MWS (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

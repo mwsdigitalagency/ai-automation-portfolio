@@ -1,0 +1,5 @@
+# Local secrets for `npx wrangler@4 dev` only. Copy to .dev.vars (git-ignored) and fill in.
+# In production add them in the Cloudflare dashboard as Secrets instead.
+GEMINI_API_KEY=
+TELEGRAM_BOT_TOKEN=
+HUBSPOT_TOKEN=

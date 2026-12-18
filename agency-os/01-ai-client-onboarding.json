@@ -1,0 +1,482 @@
+{
+  "name": "MWS OS · 01 AI Client Onboarding",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1️⃣ AI Client Onboarding\n**Trigger:** public intake form (share the form URL with a newly signed client).\n\n**Flow:** form → AI Strategist agent (Gemini) builds a brand brief, KPIs and a 30‑day launch plan as structured JSON → client upserted in Postgres → tasks created via the Task Engine webhook → AI‑written welcome email → team alert on Telegram → communication logged.",
+        "height": 260,
+        "width": 620,
+        "color": 4
+      },
+      "id": "e4ef3d19-b289-465e-8a0e-26aa33ee1f95",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Welcome to MWS Digital 🚀",
+        "formDescription": "Tell us about your business so we can build your growth plan.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Business Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone / WhatsApp",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Website"
+            },
+            {
+              "fieldLabel": "Industry",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Services Needed",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "SEO"
+                  },
+                  {
+                    "option": "Social Media Management"
+                  },
+                  {
+                    "option": "Performance Ads"
+                  },
+                  {
+                    "option": "Website Development"
+                  },
+                  {
+                    "option": "Content Marketing"
+                  },
+                  {
+                    "option": "Email Marketing"
+                  }
+                ]
+              },
+              "multiselect": true,
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Monthly Budget (INR)",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Top 3 Business Goals",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Describe your brand personality and audience",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "path": "mws-client-onboarding"
+        }
+      },
+      "id": "e6f60b36-4928-4be4-b3cf-fb8bf004c598",
+      "name": "Client Intake Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -192,
+        208
+      ],
+      "webhookId": "4ed47be5-8283-44da-86c6-f59c7ee7169d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1bc13a33-e86f-4aa4-b688-2eb7bb2b33a8",
+              "name": "contact_name",
+              "value": "={{ $json['Your Name'].trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "a5d8c5ca-b229-4d68-940a-8701291eec19",
+              "name": "business_name",
+              "value": "={{ $json['Business Name'].trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "b97ad62e-c0fe-4f2c-bd71-1534303bcf66",
+              "name": "email",
+              "value": "={{ $json['Email'].trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "9e14bbdd-47e7-4161-abcd-c1a140056d00",
+              "name": "phone",
+              "value": "={{ $json['Phone / WhatsApp'] }}",
+              "type": "string"
+            },
+            {
+              "id": "15a9884c-1816-461b-a73f-a7b76ff1ee67",
+              "name": "website",
+              "value": "={{ $json['Website'] || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "ea8f0de0-ee2a-45dc-b8cd-59e8f731a4b4",
+              "name": "industry",
+              "value": "={{ $json['Industry'] }}",
+              "type": "string"
+            },
+            {
+              "id": "64e589b4-b949-46d8-b47d-70257aaebe41",
+              "name": "services",
+              "value": "={{ [].concat($json['Services Needed']) }}",
+              "type": "array"
+            },
+            {
+              "id": "ddb739ee-b801-4a94-87ea-95104c225ef1",
+              "name": "monthly_budget",
+              "value": "={{ Number($json['Monthly Budget (INR)']) }}",
+              "type": "number"
+            },
+            {
+              "id": "7fa3fdd7-bffe-445d-a25f-c34ea938c2d3",
+              "name": "goals",
+              "value": "={{ $json['Top 3 Business Goals'] }}",
+              "type": "string"
+            },
+            {
+              "id": "649e9712-52f1-4fbb-9ec5-2a4efaf414a9",
+              "name": "brand_notes",
+              "value": "={{ $json['Describe your brand personality and audience'] || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1a09e7e6-0bd6-4490-9d44-81b997944b6a",
+      "name": "Normalize Client Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        48,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=New client signed with MWS Digital.\nBusiness: {{ $json.business_name }} ({{ $json.industry }})\nWebsite: {{ $json.website }}\nServices bought: {{ $json.services.join(', ') }}\nMonthly budget: INR {{ $json.monthly_budget }}\nGoals: {{ $json.goals }}\nBrand notes: {{ $json.brand_notes }}\nContact: {{ $json.contact_name }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are the Head of Strategy at MWS Digital, an AI-driven digital marketing agency in Noida, India. For every new client produce: a concise brand voice guide, the target audience, 3-5 measurable KPIs that fit the budget, a strategy summary, and a realistic first-30-days task plan (6-10 tasks) ONLY for the services the client bought. Each task needs a service, priority (low|medium|high|urgent) and due_in_days (1-30). Also write welcome_body_html: the body of a warm, professional welcome email in simple HTML (<p>, <ul>, <li>, <b> only). Start with 'Hi <first name>,', thank them, then a short <ul> of what happens in week 1, week 2 and weeks 3-4, then one line inviting them to book a kickoff call. Keep it under 180 words. Do NOT add any sign-off, name or signature at the end — MWS Digital's branded signature is added automatically. Return ONLY the structured output."
+        }
+      },
+      "id": "3611e305-1571-4ef5-90c3-b4b0c29e06fb",
+      "name": "AI Strategist Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        288,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.4
+        },
+        "modelName": "models/gemini-3.5-flash-lite"
+      },
+      "id": "bc5dd389-85cc-405a-b266-89b69939d04e",
+      "name": "Gemini Flash-Lite (free)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        256,
+        432
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"brand_voice\": \"Friendly, expert, no jargon\",\n  \"target_audience\": \"Women 22-35 in Delhi NCR\",\n  \"kpis\": [\n    \"Grow Instagram followers 20% in 90 days\"\n  ],\n  \"strategy_summary\": \"...\",\n  \"tasks\": [\n    {\n      \"title\": \"Set up Meta Business Suite\",\n      \"service\": \"Social Media Management\",\n      \"priority\": \"high\",\n      \"due_in_days\": 3,\n      \"description\": \"...\"\n    }\n  ],\n  \"welcome_body_html\": \"<p>Hi ...</p>\"\n}"
+      },
+      "id": "5e2368c8-4b52-494c-9833-c19c9239a4c5",
+      "name": "Strategy JSON Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO clients (contact_name, business_name, email, phone, website, industry, services, monthly_budget, goals, brand_voice, ai_brief, status)\nVALUES ($1,$2,$3,$4,$5,$6,string_to_array($7, '|'),$8,$9,$10,$11::jsonb,'active')\nON CONFLICT (email) DO UPDATE SET services = EXCLUDED.services, monthly_budget = EXCLUDED.monthly_budget,\n  goals = EXCLUDED.goals, brand_voice = EXCLUDED.brand_voice, ai_brief = EXCLUDED.ai_brief, status = 'active'\nRETURNING id, business_name, email;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Client Data').item.json.contact_name, $('Normalize Client Data').item.json.business_name, $('Normalize Client Data').item.json.email, $('Normalize Client Data').item.json.phone, $('Normalize Client Data').item.json.website, $('Normalize Client Data').item.json.industry, $('Normalize Client Data').item.json.services.join('|'), $('Normalize Client Data').item.json.monthly_budget, $('Normalize Client Data').item.json.goals, $json.output.brand_voice, JSON.stringify($json.output) ] }}"
+        }
+      },
+      "id": "ac8d658c-1c19-4b4f-8f27-be52735e2a33",
+      "name": "Upsert Client in DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        672,
+        208
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mws-create-tasks",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ client_id: $json.id, source: 'onboarding', services: $('Normalize Client Data').item.json.services, ai_tasks: $('AI Strategist Agent').item.json.output.tasks }) }}",
+        "options": {}
+      },
+      "id": "9bfd2412-ace6-4295-a279-99d076e2e9b2",
+      "name": "Create Tasks via Task Engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        912,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "526e1068-8541-4034-ab38-babe48ef050e",
+      "name": "Send AI Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1392,
+        208
+      ],
+      "webhookId": "b2182150-615e-4e7a-b451-5d6194fad52a",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🎉 <b>New client onboarded</b>\n<b>{{ $('Normalize Client Data').item.json.business_name }}</b> ({{ $('Normalize Client Data').item.json.industry }})\nServices: {{ $('Normalize Client Data').item.json.services.join(', ') }}\nBudget: ₹{{ $('Normalize Client Data').item.json.monthly_budget }}/mo\nTasks created: {{ $('Create Tasks via Task Engine').item.json.created }}\n\n<b>Strategy:</b> {{ $('AI Strategist Agent').item.json.output.strategy_summary }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "30686a51-30a2-4983-8d09-9acb0ce4a6f6",
+      "name": "Notify Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1632,
+        208
+      ],
+      "webhookId": "e279788b-b1c6-4384-b741-e3f780b57a2d",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO communications (client_id, direction, channel, subject, body, intent, handled_by)\nVALUES ($1,'outbound','email','Welcome email',$2,'onboarding','ai');",
+        "options": {
+          "queryReplacement": "={{ [ $('Upsert Client in DB').item.json.id, $('Build Branded Welcome Email').item.json.html ] }}"
+        }
+      },
+      "id": "5a99ea73-3f96-4633-96c8-feff21c5338f",
+      "name": "Log Communication",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1872,
+        208
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const BRAND = { bg: '#06051A', accent: '#FF6A4D', logo: 'https://mwsdigital.in/assets/img/logo-light.png', site: 'https://mwsdigital.in', email: 'hello@example.com', phone: '+91 XXXXX XXXXX', tel: '+91XXXXXXXXXX', whatsapp: 'https://wa.me/91XXXXXXXXXX' };\n// Reusable branded email wrapper: logo header, title, body, CTA button, founder signature, footer\nfunction brandEmail(o) {\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 28px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + BRAND.accent + ';color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + BRAND.bg + ';padding:0 32px 26px;color:#ffffff;font-size:24px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + BRAND.accent + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const signature = '<tr><td style=\"padding:4px 32px 28px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:18px;font-size:14px;line-height:1.7;color:#1d1d2b\">'\n    + '<b style=\"font-size:15px\">Sourav Pundir</b><br><span style=\"color:' + BRAND.accent + ';font-weight:bold\">Founder, MWS Digital</span><br>'\n    + '📞 <a href=\"tel:' + BRAND.tel + '\" style=\"color:#1d1d2b;text-decoration:none\">' + BRAND.phone + '</a> &nbsp;·&nbsp; 💬 <a href=\"' + BRAND.whatsapp + '\" style=\"color:#1d1d2b\">WhatsApp</a><br>'\n    + '✉️ <a href=\"mailto:' + BRAND.email + '\" style=\"color:#1d1d2b\">' + BRAND.email + '</a> &nbsp;·&nbsp; 🌐 <a href=\"' + BRAND.site + '\" style=\"color:#1d1d2b\">mwsdigital.in</a><br>'\n    + '<span style=\"color:#777777\">Noida, Uttar Pradesh</span></div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\">'\n    + '<span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:24px 32px\"><a href=\"' + BRAND.site + '\"><img src=\"' + BRAND.logo + '\" alt=\"MWS Digital\" width=\"180\" style=\"display:block;border:0;width:180px;height:auto\"></a></td></tr>'\n    + title\n    + '<tr><td style=\"padding:28px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>'\n    + cta + signature\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:16px 32px;color:#a9a8c3;font-size:12px;line-height:1.5\">Google Maps · AI search · Reels · Ads · WhatsApp automation — one growth system for local businesses.<br>© ' + new Date().getFullYear() + ' MWS Digital, Noida</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\n\nconst c = $('Normalize Client Data').item.json;\nconst o = $('AI Strategist Agent').item.json.output;\nconst html = brandEmail({ preheader: 'Your 30-day growth plan with MWS Digital is ready', title: 'Welcome aboard, ' + c.business_name + '! 🎉', bodyHtml: o.welcome_body_html, ctaText: 'Book your kickoff call on WhatsApp', ctaUrl: BRAND.whatsapp });\nreturn { json: { html, subject: 'Welcome to MWS Digital, ' + c.business_name + ' 🎉', to: c.email } };"
+      },
+      "id": "f3f37e01-65fc-48b6-92e9-c4f68a76377d",
+      "name": "Build Branded Welcome Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Strategy JSON Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Strategist Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client Intake Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Client Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Client Data": {
+      "main": [
+        [
+          {
+            "node": "AI Strategist Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Strategist Agent": {
+      "main": [
+        [
+          {
+            "node": "Upsert Client in DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Client in DB": {
+      "main": [
+        [
+          {
+            "node": "Create Tasks via Task Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Tasks via Task Engine": {
+      "main": [
+        [
+          {
+            "node": "Build Branded Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send AI Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Notify Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Team": {
+      "main": [
+        [
+          {
+            "node": "Log Communication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Flash-Lite (free)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Strategist Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Branded Welcome Email": {
+      "main": [
+        [
+          {
+            "node": "Send AI Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

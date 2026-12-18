@@ -1,0 +1,639 @@
+{
+  "name": "MWS AI · 4 AI Chatbot (Website + Instagram DM)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 💬 AI Chatbot — Website + Instagram DM\n**Website:** n8n Chat Trigger (hosted page or embed widget `@n8n/chat`, free). **Instagram DM:** Meta webhook `GET/POST /webhook/ai/ig-dm` (free Graph API; needs a Meta app + IG Professional account + page token).\nAI agent answers **only from the client's FAQ/knowledge** (`svc_clients.faq`), remembers the conversation, **captures leads** with a database tool and hands off to WhatsApp. Every chat is logged.\nChange `client_slug` in the *Bot Config* nodes to reuse for another client.",
+        "width": 720,
+        "height": 320,
+        "color": 4
+      },
+      "id": "64ec8eaf-17a1-4f99-b768-eeb3dec9b771",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "mode": "hostedChat",
+        "initialMessages": "Hi there! 👋\nAsk me anything about our services, pricing or a free audit.",
+        "options": {
+          "title": "MWS Digital",
+          "subtitle": "Marketing + AI automation · replies instantly",
+          "inputPlaceholder": "Type your question…"
+        }
+      },
+      "id": "258fb299-254f-4347-94ea-92ff400b8d7b",
+      "name": "Website Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5f7a33cf-f5d4-44fe-9298-e054a7aa4726"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1bdaa994-3e0b-4117-955c-ba58c5d60451",
+              "name": "client_slug",
+              "value": "mws-digital",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fa32cec7-4045-4f90-977d-1a82eead76e9",
+      "name": "Bot Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "1c9a9e63-4891-48ec-a665-3e64686ebea2",
+      "name": "Load Client Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Website Chat').item.json.chatInput }}",
+        "options": {
+          "systemMessage": "=You are the friendly assistant of {{ $('Load Client Config').item.json.business_name }} ({{ $('Load Client Config').item.json.category }}, {{ $('Load Client Config').item.json.city }}).\nVoice: {{ $('Load Client Config').item.json.brand_voice }}\n\nKNOWLEDGE (only source of truth):\n{{ $('Load Client Config').item.json.faq }}\n\nRULES:\n- Answer only from the knowledge above. If unsure, say you'll connect them with the team; never invent prices, offers or timings.\n- Keep replies short (2-4 lines), warm, in the user's language (English/Hindi/Hinglish).\n- When the person shows interest, ask for name and phone (and email if possible), then call the save_lead tool once.\n- After saving, share WhatsApp: https://wa.me/{{ $('Load Client Config').item.json.whatsapp }}\n- Never ask for passwords, card or bank details."
+        }
+      },
+      "id": "4f1213a2-870f-4f17-977f-aed9b1ce5dc5",
+      "name": "AI Chat Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "9d047f69-04df-49fe-9828-4491ff736956",
+      "name": "Gemini · Chat",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        640,
+        240
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Website Chat').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "37c7ca18-a126-4cbf-b7d2-2defc4c6d9a7",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        780,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Save an interested visitor as a lead. Call once you have their name and phone number.",
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_leads (client_slug, name, phone, email, source, message, tier, status)\nVALUES ($1, $2, NULLIF($3,''), NULLIF($4,''), $5, $6, 'warm', 'new')\nON CONFLICT (client_slug, COALESCE(NULLIF(email,''), phone)) DO UPDATE SET message = EXCLUDED.message\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Load Client Config').item.json.slug, $fromAI('name', 'visitor full name', 'string'), $fromAI('phone', 'visitor phone with country code', 'string'), $fromAI('email', 'visitor email or empty string', 'string'), 'website chatbot', $fromAI('need', 'one-line summary of what they want', 'string') ] }}"
+        }
+      },
+      "id": "960d7558-7bbe-4a50-8cc0-882715019096",
+      "name": "save_lead",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "position": [
+        920,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_chat_logs (client_slug, channel, session_id, user_message, bot_reply) VALUES ($1,'website',$2,$3,$4) RETURNING bot_reply AS output;",
+        "options": {
+          "queryReplacement": "={{ [ $('Load Client Config').item.json.slug, $('Website Chat').item.json.sessionId, $('Website Chat').item.json.chatInput, $json.output ] }}"
+        }
+      },
+      "id": "ed185f6d-74d7-4c71-b9de-e8d3d627e6ac",
+      "name": "Log Chat → Reply",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        980,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "httpMethod": [
+          "GET",
+          "POST"
+        ],
+        "path": "ai/ig-dm",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ddffd5fc-c2b8-48a5-8f17-8895dce33e96",
+      "name": "Instagram Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        520
+      ],
+      "webhookId": "0efeb470-0d20-434e-8c26-43f8ad669cd2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f8458d14-9836-4f4f-8d4e-15c2a1011e0f",
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "mws_ig_verify"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6e3df365-e4a8-4a25-9df9-b122d1b3a40d",
+      "name": "Verify Token OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {}
+      },
+      "id": "96719b72-b381-4d50-85f6-9ebe75063c68",
+      "name": "Return Challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "dc06eb69-0fb2-4df1-a0b3-9e5e08a78e6c",
+      "name": "Ack 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst out = [];\nfor (const e of ($input.first().json.body?.entry || [])) for (const m of (e.messaging || [])) {\n  if (m.message && !m.message.is_echo && m.message.text) out.push({ json: { sender_id: m.sender.id, text: m.message.text } });\n}\nreturn out;"
+      },
+      "id": "42209c3b-c068-4a7d-9655-f652a3d0a0b9",
+      "name": "Extract DM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f590e841-12e7-4cd0-870d-e1c909ca6732",
+              "name": "client_slug",
+              "value": "mws-digital",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e46a9008-db24-4762-af8e-1e2e6cd68255",
+      "name": "Bot Config IG",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "9e104b04-f752-4a8c-b00b-85dec8d65e5a",
+      "name": "Load Client Config IG",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        640
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Extract DM').item.json.text }}",
+        "options": {
+          "systemMessage": "=You are the friendly assistant of {{ $('Load Client Config IG').item.json.business_name }} ({{ $('Load Client Config IG').item.json.category }}, {{ $('Load Client Config IG').item.json.city }}).\nVoice: {{ $('Load Client Config IG').item.json.brand_voice }}\n\nKNOWLEDGE (only source of truth):\n{{ $('Load Client Config IG').item.json.faq }}\n\nRULES:\n- Answer only from the knowledge above. If unsure, say you'll connect them with the team; never invent prices, offers or timings.\n- Keep replies short (2-4 lines), warm, in the user's language (English/Hindi/Hinglish).\n- When the person shows interest, ask for name and phone (and email if possible), then call the save_lead tool once.\n- After saving, share WhatsApp: https://wa.me/{{ $('Load Client Config IG').item.json.whatsapp }}\n- Never ask for passwords, card or bank details."
+        }
+      },
+      "id": "c0dd4cea-02d5-440b-9bb3-bfeaddb687dc",
+      "name": "AI DM Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ 'ig-' + $('Extract DM').item.json.sender_id }}",
+        "contextWindowLength": 10
+      },
+      "id": "42cb84b9-dd83-43fe-acbc-1dba5451f179",
+      "name": "DM Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1260,
+        860
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Save an interested Instagram user as a lead. Call once you have their name and phone number.",
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_leads (client_slug, name, phone, email, source, message, tier, status)\nVALUES ($1, $2, NULLIF($3,''), NULLIF($4,''), $5, $6, 'warm', 'new')\nON CONFLICT (client_slug, COALESCE(NULLIF(email,''), phone)) DO UPDATE SET message = EXCLUDED.message\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Load Client Config IG').item.json.slug, $fromAI('name', 'user full name', 'string'), $fromAI('phone', 'user phone with country code', 'string'), $fromAI('email', 'user email or empty string', 'string'), 'instagram dm', $fromAI('need', 'one-line summary of what they want', 'string') ] }}"
+        }
+      },
+      "id": "f18533ec-9f42-44a7-85d5-97c9db044f02",
+      "name": "save_lead (IG)",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "position": [
+        1400,
+        860
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/me/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "YOUR_IG_PAGE_ACCESS_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $('Extract DM').item.json.sender_id }, message: { text: $json.output } }) }}",
+        "options": {}
+      },
+      "id": "bfec788a-3c95-48aa-b12b-014f999bb7d6",
+      "name": "Send IG Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1460,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_chat_logs (client_slug, channel, session_id, user_message, bot_reply) VALUES ($1,'instagram',$2,$3,$4);",
+        "options": {
+          "queryReplacement": "={{ [ $('Load Client Config IG').item.json.slug, $('Extract DM').item.json.sender_id, $('Extract DM').item.json.text, $('AI DM Agent').item.json.output ] }}"
+        }
+      },
+      "id": "232aeefd-f5d3-4d8a-b813-1cbbe6df07dc",
+      "name": "Log DM",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1700,
+        640
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gemini · Chat": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Chat Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "AI DM Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Chat Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_lead": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Chat Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website Chat": {
+      "main": [
+        [
+          {
+            "node": "Bot Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bot Config": {
+      "main": [
+        [
+          {
+            "node": "Load Client Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Client Config": {
+      "main": [
+        [
+          {
+            "node": "AI Chat Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Chat Agent": {
+      "main": [
+        [
+          {
+            "node": "Log Chat → Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DM Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI DM Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "save_lead (IG)": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI DM Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Token OK?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Token OK?": {
+      "main": [
+        [
+          {
+            "node": "Return Challenge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack 200": {
+      "main": [
+        [
+          {
+            "node": "Extract DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract DM": {
+      "main": [
+        [
+          {
+            "node": "Bot Config IG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bot Config IG": {
+      "main": [
+        [
+          {
+            "node": "Load Client Config IG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Client Config IG": {
+      "main": [
+        [
+          {
+            "node": "AI DM Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI DM Agent": {
+      "main": [
+        [
+          {
+            "node": "Send IG Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send IG Reply": {
+      "main": [
+        [
+          {
+            "node": "Log DM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

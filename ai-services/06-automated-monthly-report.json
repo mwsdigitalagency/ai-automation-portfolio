@@ -1,0 +1,447 @@
+{
+  "name": "MWS AI · 6 Automated Monthly Report",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📊 Automated Monthly Report\n**1st of every month, 10 AM** (or on demand via form): one SQL query rolls up last month's numbers per client from all AI services — leads & hot leads, avg first-response time, chatbot conversations, review requests & ratings, content pieces, latest AI-search score.\nAI analyst writes an honest summary (wins, watch-outs, next month's focus) → branded HTML report with KPI tiles emailed to the client owner → archived in `svc_reports` → MWS gets a Telegram confirmation.\nExtend later with free GA4 / Search Console / Instagram Insights nodes.",
+        "width": 700,
+        "height": 300,
+        "color": 4
+      },
+      "id": "9c555f5e-de26-4fba-aba7-259a84bee290",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "743196b4-c85f-412e-a1e0-ee9c546a2e4d",
+      "name": "1st of Month 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "811569cd-8227-421e-83e8-8bd6fbef49a0",
+              "name": "client_slug",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9ab26e54-7f51-44d7-928b-c8204d837264",
+      "name": "All Clients",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Send monthly report now",
+        "formDescription": "Generate last month's report for one client.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client code",
+              "requiredField": true,
+              "placeholder": "mws-digital"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-monthly-report",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Report is being generated and emailed ✅"
+            }
+          }
+        }
+      },
+      "id": "a0ee3a55-da53-4886-b9f5-627790780276",
+      "name": "Send Report Now",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        160
+      ],
+      "webhookId": "17708fde-c805-40e3-b8fb-3aa13823991f"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8234863-c059-4499-916d-1f59aa37d30b",
+              "name": "client_slug",
+              "value": "={{ $json['Client code'] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c92e728c-70f5-4915-b5cc-a99df2522ae9",
+      "name": "One Client",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH p AS (SELECT date_trunc('month', now()) - interval '1 month' AS s, date_trunc('month', now()) AS e)\nSELECT c.slug, c.business_name, c.owner_name, c.owner_email, c.telegram_chat_id, c.services, to_char(p.s, 'FMMonth YYYY') AS period,\n (SELECT COUNT(*) FROM svc_leads l WHERE l.client_slug=c.slug AND l.created_at >= p.s AND l.created_at < p.e) AS leads,\n (SELECT COUNT(*) FROM svc_leads l WHERE l.client_slug=c.slug AND l.tier='hot' AND l.created_at >= p.s AND l.created_at < p.e) AS hot_leads,\n (SELECT ROUND(AVG(first_response_seconds)) FROM svc_leads l WHERE l.client_slug=c.slug AND l.created_at >= p.s AND l.created_at < p.e) AS avg_response_sec,\n (SELECT COUNT(DISTINCT session_id) FROM svc_chat_logs x WHERE x.client_slug=c.slug AND x.created_at >= p.s AND x.created_at < p.e) AS chat_conversations,\n (SELECT COUNT(*) FROM svc_review_requests r WHERE r.client_slug=c.slug AND r.created_at >= p.s AND r.created_at < p.e) AS review_requests,\n (SELECT COUNT(*) FROM svc_reviews v WHERE v.client_slug=c.slug AND v.created_at >= p.s AND v.created_at < p.e) AS reviews_replied,\n (SELECT ROUND(AVG(rating),1) FROM svc_reviews v WHERE v.client_slug=c.slug AND v.created_at >= p.s AND v.created_at < p.e) AS avg_rating,\n (SELECT COUNT(*) FROM svc_content t WHERE t.client_slug=c.slug AND t.created_at >= p.s AND t.created_at < p.e) AS content_pieces,\n (SELECT score FROM svc_seo_audits a WHERE a.client_slug=c.slug ORDER BY created_at DESC LIMIT 1) AS ai_search_score\nFROM svc_clients c, p WHERE c.active AND c.owner_email IS NOT NULL AND ($1 = '' OR c.slug = $1);",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "c152d42c-6b4a-46bb-828b-ac5161c158e9",
+      "name": "Monthly KPIs (SQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Client: {{ $json.business_name }} — services: {{ $json.services }}\nPeriod: {{ $json.period }}\nKPIs (JSON, null = no data): {{ JSON.stringify($json) }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a client-success analyst at MWS Digital, a Marketing + AI automation agency. Write a monthly report for a busy local business owner in plain English: 2-3 sentence executive summary, 2-4 wins, honest watch-outs, and 3 focus points for next month. Use ONLY the numbers given; if a metric is 0 or null say what it means (e.g. not set up yet) — never invent numbers."
+            }
+          ]
+        }
+      },
+      "id": "7836438a-3c0b-4583-a17e-7e7aa8b6e69e",
+      "name": "AI Report Analyst",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "ef5294d4-a884-406b-b42d-2b20427143a4",
+      "name": "Gemini · Analyst",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        680,
+        280
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"executive_summary\": \"...\",\n \"wins\": [\n  \"...\"\n ],\n \"watch_outs\": [\n  \"...\"\n ],\n \"next_month\": [\n  \"...\"\n ]\n}"
+      },
+      "id": "42cdd026-0c4a-45a3-8d98-cbca3281b684",
+      "name": "Parser · Report",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Monthly KPIs (SQL)').item.json.slug ] }}"
+        }
+      },
+      "id": "8e8cae15-78ec-48d8-a57e-f0a4a57cf337",
+      "name": "Load Client Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        980,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Branded email wrapper — logo/name header, title, body, CTA, signature, footer (brand from svc_clients)\nfunction brandEmail(B, o) {\n  const dark = B.brand_dark || '#06051A', acc = B.brand_color || '#FF6A4D';\n  const head = B.logo_url ? '<img src=\"' + B.logo_url + '\" alt=\"' + B.business_name + '\" width=\"170\" style=\"display:block;border:0;width:170px;height:auto\">'\n                          : '<span style=\"color:#fff;font-size:22px;font-weight:bold\">' + B.business_name + '</span>';\n  const wa = B.whatsapp ? 'https://wa.me/' + String(B.whatsapp).replace(/\\D/g, '') : '';\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 26px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + acc + ';color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + dark + ';padding:0 32px 24px;color:#fff;font-size:23px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + acc + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const contact = [B.phone ? '📞 ' + B.phone : '', wa ? '💬 <a href=\"' + wa + '\" style=\"color:#1d1d2b\">WhatsApp</a>' : '', B.website ? '🌐 <a href=\"' + B.website + '\" style=\"color:#1d1d2b\">' + B.website.replace(/^https?:\\/\\//, '').replace(/\\/$/, '') + '</a>' : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');\n  const sig = '<tr><td style=\"padding:4px 32px 26px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:16px;font-size:14px;line-height:1.7\"><b>' + (B.owner_name || B.business_name) + '</b><br><span style=\"color:' + acc + ';font-weight:bold\">' + B.business_name + '</span><br>' + contact + (B.city ? '<br><span style=\"color:#777\">' + B.city + '</span>' : '') + '</div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\"><span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + dark + ';padding:22px 32px\">' + head + '</td></tr>' + title\n    + '<tr><td style=\"padding:26px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>' + cta + sig\n    + '<tr><td style=\"background:' + dark + ';padding:14px 32px;color:#a9a8c3;font-size:12px\">© ' + new Date().getFullYear() + ' ' + B.business_name + (o.footer ? ' · ' + o.footer : '') + '</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\nconst waLink = (num, text) => num ? 'https://wa.me/' + String(num).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') + '?text=' + encodeURIComponent(text || '') : '';\n\nconst k = $('Monthly KPIs (SQL)').item.json;\nconst r = $('AI Report Analyst').item.json.output;\nconst B = $('Load Client Config').item.json;\nconst tile = (label, v) => '<td style=\"padding:12px 6px;background:#f4f4fb;border-radius:10px;text-align:center;width:25%\"><div style=\"font-size:21px;font-weight:bold;color:#FF6A4D\">' + (v ?? '—') + '</div><div style=\"font-size:11px;color:#555\">' + label + '</div></td>';\nconst li = a => (a || []).map(x => '<li>' + x + '</li>').join('') || '<li>—</li>';\nconst resp = k.avg_response_sec == null ? '—' : (k.avg_response_sec < 120 ? k.avg_response_sec + 's' : Math.round(k.avg_response_sec / 60) + 'm');\nconst body = '<p>Hi ' + String(k.owner_name || '').split(' ')[0] + ',</p><p>' + r.executive_summary + '</p>'\n  + '<table width=\"100%\" cellspacing=\"6\"><tr>' + tile('Leads', k.leads) + tile('Hot leads', k.hot_leads) + tile('Avg reply time', resp) + tile('Chat conversations', k.chat_conversations) + '</tr>'\n  + '<tr>' + tile('Review requests', k.review_requests) + tile('Avg rating', k.avg_rating) + tile('Content pieces', k.content_pieces) + tile('AI search score', k.ai_search_score) + '</tr></table>'\n  + '<h3 style=\"margin:18px 0 6px\">🏆 Wins</h3><ul>' + li(r.wins) + '</ul><h3 style=\"margin:18px 0 6px\">⚠️ Watch-outs</h3><ul>' + li(r.watch_outs) + '</ul><h3 style=\"margin:18px 0 6px\">🎯 Focus for next month</h3><ul>' + li(r.next_month) + '</ul>';\nconst agency = { ...B, business_name: 'MWS Digital', owner_name: 'Sourav Pundir', phone: '+91 XXXXX XXXXX', whatsapp: '91XXXXXXXXXX', website: 'https://mwsdigital.in', city: 'Noida', logo_url: 'https://mwsdigital.in/assets/img/logo-light.png', brand_color: '#FF6A4D', brand_dark: '#06051A' };\nreturn { json: { html: brandEmail(agency, { title: 'Monthly Growth Report<br><span style=\"font-size:15px;font-weight:normal;color:#c9c8e0\">' + k.business_name + ' · ' + k.period + '</span>', preheader: r.executive_summary, bodyHtml: body, ctaText: 'Discuss this report on WhatsApp', ctaUrl: 'https://wa.me/91XXXXXXXXXX', footer: 'Marketing + AI automation' }) } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "2a66d1f9-4272-491b-b37b-fb20dce0d825",
+      "name": "Build Report HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Monthly KPIs (SQL)').item.json.owner_email }}",
+        "subject": "=📊 {{ $('Monthly KPIs (SQL)').item.json.business_name }} — monthly growth report ({{ $('Monthly KPIs (SQL)').item.json.period }})",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "898fd30a-e4aa-4598-91b6-70c1cfbccc2d",
+      "name": "Email Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1460,
+        60
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "f9558639-4047-4f2f-8574-e0b0bd478bac"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_reports (client_slug, period, metrics, summary) VALUES ($1,$2,$3::jsonb,$4) RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Monthly KPIs (SQL)').item.json.slug, $('Monthly KPIs (SQL)').item.json.period, JSON.stringify($('Monthly KPIs (SQL)').item.json), $('AI Report Analyst').item.json.output.executive_summary ] }}"
+        }
+      },
+      "id": "40b77413-6c73-4174-b209-284c4af78b4d",
+      "name": "Archive Report",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1700,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=📊 Monthly report sent — <b>{{ $('Monthly KPIs (SQL)').item.json.business_name }}</b> ({{ $('Monthly KPIs (SQL)').item.json.period }}) → {{ $('Monthly KPIs (SQL)').item.json.owner_email }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "id": "56cf8a4f-e990-4d8a-b49e-75edd91ea8d7",
+      "name": "Notify MWS",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1940,
+        60
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "0a6209e9-4e7a-4a9c-b95e-e5d70f9370de"
+    }
+  ],
+  "connections": {
+    "Gemini · Analyst": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Report Analyst",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · Report": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Report Analyst",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1st of Month 10 AM": {
+      "main": [
+        [
+          {
+            "node": "All Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All Clients": {
+      "main": [
+        [
+          {
+            "node": "Monthly KPIs (SQL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Report Now": {
+      "main": [
+        [
+          {
+            "node": "One Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Client": {
+      "main": [
+        [
+          {
+            "node": "Monthly KPIs (SQL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly KPIs (SQL)": {
+      "main": [
+        [
+          {
+            "node": "AI Report Analyst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Report Analyst": {
+      "main": [
+        [
+          {
+            "node": "Load Client Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Client Config": {
+      "main": [
+        [
+          {
+            "node": "Build Report HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report HTML": {
+      "main": [
+        [
+          {
+            "node": "Email Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Report": {
+      "main": [
+        [
+          {
+            "node": "Archive Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive Report": {
+      "main": [
+        [
+          {
+            "node": "Notify MWS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,325 @@
+{
+  "name": "MWS OS · 04 AI Weekly Client Reporting",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 4️⃣ AI Weekly Reporting\n**Every Monday 9 AM:** SQL view `v_client_weekly_kpis` aggregates tasks, content and quality per client → AI Analyst (Gemini) writes an executive summary, wins, risks and next-week focus → branded HTML report emailed to each client → report archived in `reports` table.\n**Agency pulse:** one aggregate query → CEO summary on Telegram.",
+        "height": 280,
+        "width": 640,
+        "color": 4
+      },
+      "id": "d7ae9fab-dab0-4e9b-9bfa-d032433d18e6",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "29c255c5-b821-4ee7-b676-66a5956210dc",
+      "name": "Every Monday 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM v_client_weekly_kpis ORDER BY business_name;",
+        "options": {}
+      },
+      "id": "08623bb1-9de0-4e5c-8b04-cf696a1881e2",
+      "name": "Weekly KPIs per Client",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.5
+        },
+        "modelName": "models/gemini-3.5-flash-lite"
+      },
+      "id": "b6759224-6c22-4506-ba70-cf6940df01b9",
+      "name": "Gemini (Analyst)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        256,
+        464
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Client: {{ $json.business_name }}\nServices: {{ $json.services }}\nLast 7 days KPIs (JSON): {{ JSON.stringify($json) }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a client-success analyst at MWS Digital. Write a weekly report for a busy business owner: a 2-3 sentence executive summary, 2-4 wins, any risks (overdue work, content stuck in approval), and 3 focus points for next week. Plain English, positive but honest, no invented numbers — only use the KPIs provided."
+            }
+          ]
+        }
+      },
+      "id": "bfccf1a2-b816-4a2a-ba2e-6812e0689fdf",
+      "name": "AI Report Writer",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        288,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"executive_summary\": \"...\",\n  \"wins\": [\n    \"...\"\n  ],\n  \"risks\": [\n    \"...\"\n  ],\n  \"next_week\": [\n    \"...\"\n  ]\n}"
+      },
+      "id": "62ca29e6-d733-4a22-9d33-e13d0fea05c7",
+      "name": "Report JSON Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const BRAND = { bg: '#06051A', accent: '#FF6A4D', logo: 'https://mwsdigital.in/assets/img/logo-light.png', site: 'https://mwsdigital.in', email: 'hello@example.com', phone: '+91 XXXXX XXXXX', tel: '+91XXXXXXXXXX', whatsapp: 'https://wa.me/91XXXXXXXXXX' };\n// Reusable branded email wrapper: logo header, title, body, CTA button, founder signature, footer\nfunction brandEmail(o) {\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 28px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + BRAND.accent + ';color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + BRAND.bg + ';padding:0 32px 26px;color:#ffffff;font-size:24px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + BRAND.accent + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const signature = '<tr><td style=\"padding:4px 32px 28px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:18px;font-size:14px;line-height:1.7;color:#1d1d2b\">'\n    + '<b style=\"font-size:15px\">Sourav Pundir</b><br><span style=\"color:' + BRAND.accent + ';font-weight:bold\">Founder, MWS Digital</span><br>'\n    + '📞 <a href=\"tel:' + BRAND.tel + '\" style=\"color:#1d1d2b;text-decoration:none\">' + BRAND.phone + '</a> &nbsp;·&nbsp; 💬 <a href=\"' + BRAND.whatsapp + '\" style=\"color:#1d1d2b\">WhatsApp</a><br>'\n    + '✉️ <a href=\"mailto:' + BRAND.email + '\" style=\"color:#1d1d2b\">' + BRAND.email + '</a> &nbsp;·&nbsp; 🌐 <a href=\"' + BRAND.site + '\" style=\"color:#1d1d2b\">mwsdigital.in</a><br>'\n    + '<span style=\"color:#777777\">Noida, Uttar Pradesh</span></div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\">'\n    + '<span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:24px 32px\"><a href=\"' + BRAND.site + '\"><img src=\"' + BRAND.logo + '\" alt=\"MWS Digital\" width=\"180\" style=\"display:block;border:0;width:180px;height:auto\"></a></td></tr>'\n    + title\n    + '<tr><td style=\"padding:28px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>'\n    + cta + signature\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:16px 32px;color:#a9a8c3;font-size:12px;line-height:1.5\">Google Maps · AI search · Reels · Ads · WhatsApp automation — one growth system for local businesses.<br>© ' + new Date().getFullYear() + ' MWS Digital, Noida</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\n\nreturn $input.all().map((item, i) => {\n  const k = $('Weekly KPIs per Client').all()[i].json;\n  const r = item.json.output;\n  const li = a => (a || []).map(x => '<li>' + x + '</li>').join('') || '<li>—</li>';\n  const tile = (label, v) => '<td style=\"padding:12px;background:#f4f4fb;border-radius:10px;text-align:center\"><div style=\"font-size:22px;font-weight:bold;color:' + BRAND.accent + '\">' + (v ?? 0) + '</div><div style=\"font-size:12px;color:#555\">' + label + '</div></td>';\n  const body = '<p>Hi ' + (k.contact_name || '').split(' ')[0] + ',</p><p>' + r.executive_summary + '</p>'\n    + '<table width=\"100%\" cellspacing=\"8\"><tr>' + tile('Tasks completed', k.tasks_completed_7d) + tile('Content approved', k.content_approved_7d) + tile('In pipeline', k.content_in_pipeline) + tile('Avg quality /10', k.avg_content_quality_7d ?? '—') + '</tr></table>'\n    + '<h3 style=\"margin:18px 0 6px\">🏆 Wins this week</h3><ul>' + li(r.wins) + '</ul>'\n    + '<h3 style=\"margin:18px 0 6px\">⚠️ Watch-outs</h3><ul>' + li(r.risks) + '</ul>'\n    + '<h3 style=\"margin:18px 0 6px\">🎯 Focus for next week</h3><ul>' + li(r.next_week) + '</ul>';\n  const html = brandEmail({ preheader: 'Your weekly growth report from MWS Digital', title: 'Weekly Growth Report<br><span style=\"font-size:16px;font-weight:normal;color:#c9c8e0\">' + k.business_name + '</span>', bodyHtml: body, ctaText: 'Questions? Chat with us', ctaUrl: BRAND.whatsapp });\n  return { json: { ...k, report: r, html } };\n});"
+      },
+      "id": "ca895db2-314a-46d2-87ed-41a2edf6ecc8",
+      "name": "Build HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=📈 Your weekly growth report — {{ $json.business_name }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "a577f2eb-074a-42d6-a241-5463fee333b7",
+      "name": "Email Report to Client",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        768,
+        240
+      ],
+      "webhookId": "2d3cc0d0-aa11-4142-ac7d-995c56b66f7f",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO reports (client_id, period_start, period_end, metrics, summary)\nVALUES ($1, current_date - 7, current_date, $2::jsonb, $3);",
+        "options": {
+          "queryReplacement": "={{ [ $('Build HTML Report').item.json.client_id, JSON.stringify($('Build HTML Report').item.json), $('Build HTML Report').item.json.report.executive_summary ] }}"
+        }
+      },
+      "id": "55cd5e07-3244-4812-b1ac-9df4be655004",
+      "name": "Archive Report",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1008,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n (SELECT COUNT(*) FROM clients WHERE status='active') AS active_clients,\n (SELECT COUNT(*) FROM tasks WHERE status='done' AND completed_at >= now()-interval '7 days') AS tasks_done_7d,\n (SELECT COUNT(*) FROM tasks WHERE status<>'done' AND due_date < current_date) AS tasks_overdue,\n (SELECT COUNT(*) FROM content WHERE status='approved' AND approved_at >= now()-interval '7 days') AS content_approved_7d,\n (SELECT COUNT(*) FROM leads WHERE created_at >= now()-interval '7 days') AS new_leads_7d,\n (SELECT COUNT(*) FROM leads WHERE tier='hot' AND created_at >= now()-interval '7 days') AS hot_leads_7d,\n (SELECT COUNT(*) FROM leads WHERE status='won' AND created_at >= now()-interval '30 days') AS won_30d;",
+        "options": {}
+      },
+      "id": "02ebf42e-729f-4f06-a552-3d7bc8018f72",
+      "name": "Agency Pulse (SQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        560
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=📊 <b>MWS Digital — weekly pulse</b>\nActive clients: {{ $json.active_clients }}\nTasks done (7d): {{ $json.tasks_done_7d }} · Overdue: {{ $json.tasks_overdue }}\nContent approved (7d): {{ $json.content_approved_7d }}\nNew leads (7d): {{ $json.new_leads_7d }} · 🔥 Hot: {{ $json.hot_leads_7d }}\nWon (30d): {{ $json.won_30d }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ab75bebd-827e-4eed-83aa-3164d2e5ec65",
+      "name": "CEO Summary on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        288,
+        560
+      ],
+      "webhookId": "9dccb4c8-1987-4688-90cd-7fcdb9a07485",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gemini (Analyst)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Report Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report JSON Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Report Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Monday 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Weekly KPIs per Client",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Agency Pulse (SQL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly KPIs per Client": {
+      "main": [
+        [
+          {
+            "node": "AI Report Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Report Writer": {
+      "main": [
+        [
+          {
+            "node": "Build HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Email Report to Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Report to Client": {
+      "main": [
+        [
+          {
+            "node": "Archive Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agency Pulse (SQL)": {
+      "main": [
+        [
+          {
+            "node": "CEO Summary on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

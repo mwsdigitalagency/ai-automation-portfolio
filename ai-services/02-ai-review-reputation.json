@@ -1,0 +1,891 @@
+{
+  "name": "MWS AI · 2 AI Review & Reputation System",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⭐ AI Review & Reputation System\n**A) Ask for reviews:** after every job/visit (form or `POST /webhook/ai/review-request`) → AI writes a personal thank-you → branded email with the Google review link + one-tap WhatsApp message for the owner.\n**B) Reply to reviews:** paste a new Google review in the form (or webhook) → AI drafts an on-brand reply, flags 1-3★ as urgent with a recovery action → Telegram to owner to copy-paste.\n**C) Weekly pulse:** Monday 10 AM reputation summary per client.\n⚖️ Google policy: we ask **every** customer (no review gating) and never write fake reviews.",
+        "width": 700,
+        "height": 330,
+        "color": 4
+      },
+      "id": "f6e81d2f-a8a2-4795-9e56-87fb0558593c",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Request a review",
+        "formDescription": "Fill after a visit / job is completed.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client code",
+              "requiredField": true,
+              "placeholder": "mws-digital"
+            },
+            {
+              "fieldLabel": "Customer name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Customer email",
+              "requiredField": false,
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "Customer WhatsApp",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "What did we do for them?",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-review-request",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Review request sent ✅"
+            }
+          }
+        }
+      },
+      "id": "7592c0e1-2d4d-4232-b8d7-5c9f29283e9f",
+      "name": "Job Completed Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        -40
+      ],
+      "webhookId": "5c309517-12b7-4697-bd8a-51e1c86e59b2"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai/review-request",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "599f0ba2-aa96-4ac4-8036-2d288e714498",
+      "name": "Review Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        140
+      ],
+      "webhookId": "a1f47586-bc37-4cb5-955a-3a7ef746a594"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dac77d59-d82b-4b37-8904-7f4127c0bbef",
+              "name": "client_slug",
+              "value": "={{ $json.body?.client || $json['Client code'] || 'mws-digital' }}",
+              "type": "string"
+            },
+            {
+              "id": "50ec1292-43da-46d6-9635-cf2b604cb2fe",
+              "name": "name",
+              "value": "={{ $json.body?.customer_name ?? $json['Customer name'] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b88abad1-3ab2-43f4-bc2c-974f625f1bb4",
+              "name": "email",
+              "value": "={{ ($json.body?.customer_email ?? $json['Customer email'] ?? '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "c1b99a1b-3b8f-48ab-bc96-9d57eb66f3f6",
+              "name": "phone",
+              "value": "={{ String($json.body?.customer_phone ?? $json['Customer WhatsApp'] ?? '').replace(/[^\\d+]/g, '') }}",
+              "type": "string"
+            },
+            {
+              "id": "219d955a-9569-4609-96f4-ce2fe0b194e4",
+              "name": "job",
+              "value": "={{ $json.body?.job ?? $json['What did we do for them?'] ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7a88453d-14e7-4fe1-8103-3dafb8ab6734",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "8cd925bf-9560-47b4-8f18-a8b2cc58f255",
+      "name": "Load Client Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        40
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Business: {{ $('Load Client Config').item.json.business_name }} ({{ $('Load Client Config').item.json.category }})\nVoice: {{ $('Load Client Config').item.json.brand_voice }}\nCustomer: {{ $('Normalize Request').item.json.name }}\nService delivered: {{ $('Normalize Request').item.json.job }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Write a warm thank-you that asks the customer to share honest feedback on Google. Do not offer rewards, do not ask only happy customers, do not suggest a rating. Return email_html (simple HTML, starts with 'Hi <first name>,', 2 short paragraphs) and a 2-line whatsapp_message. Never add a sign-off, name or signature — a branded signature is added automatically."
+        }
+      },
+      "id": "22d1e654-bf90-488f-9ae5-009027399b6e",
+      "name": "AI Thank-you Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        720,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "327af071-4520-41be-b95b-6831f2335fd2",
+      "name": "Gemini · AI Thank-you Writer",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        680,
+        240
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"subject\": \"Thank you, Aman!\",\n \"email_html\": \"<p>Hi Aman,</p>\",\n \"whatsapp_message\": \"Hi Aman! ...\"\n}"
+      },
+      "id": "b14b2312-1f46-4795-a319-be115ccb3446",
+      "name": "Parser · AI Thank-you Writer",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_review_requests (client_slug, customer_name, customer_email, customer_phone) VALUES ($1,$2,NULLIF($3,''),NULLIF($4,'')) RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Request').item.json.client_slug, $('Normalize Request').item.json.name, $('Normalize Request').item.json.email, $('Normalize Request').item.json.phone ] }}"
+        }
+      },
+      "id": "2ac3589e-2d55-479c-9de3-5532dcbc24d7",
+      "name": "Log Review Request",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        980,
+        20
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Branded email wrapper — logo/name header, title, body, CTA, signature, footer (brand from svc_clients)\nfunction brandEmail(B, o) {\n  const dark = B.brand_dark || '#06051A', acc = B.brand_color || '#FF6A4D';\n  const head = B.logo_url ? '<img src=\"' + B.logo_url + '\" alt=\"' + B.business_name + '\" width=\"170\" style=\"display:block;border:0;width:170px;height:auto\">'\n                          : '<span style=\"color:#fff;font-size:22px;font-weight:bold\">' + B.business_name + '</span>';\n  const wa = B.whatsapp ? 'https://wa.me/' + String(B.whatsapp).replace(/\\D/g, '') : '';\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 26px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + acc + ';color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + dark + ';padding:0 32px 24px;color:#fff;font-size:23px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + acc + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const contact = [B.phone ? '📞 ' + B.phone : '', wa ? '💬 <a href=\"' + wa + '\" style=\"color:#1d1d2b\">WhatsApp</a>' : '', B.website ? '🌐 <a href=\"' + B.website + '\" style=\"color:#1d1d2b\">' + B.website.replace(/^https?:\\/\\//, '').replace(/\\/$/, '') + '</a>' : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');\n  const sig = '<tr><td style=\"padding:4px 32px 26px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:16px;font-size:14px;line-height:1.7\"><b>' + (B.owner_name || B.business_name) + '</b><br><span style=\"color:' + acc + ';font-weight:bold\">' + B.business_name + '</span><br>' + contact + (B.city ? '<br><span style=\"color:#777\">' + B.city + '</span>' : '') + '</div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\"><span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + dark + ';padding:22px 32px\">' + head + '</td></tr>' + title\n    + '<tr><td style=\"padding:26px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>' + cta + sig\n    + '<tr><td style=\"background:' + dark + ';padding:14px 32px;color:#a9a8c3;font-size:12px\">© ' + new Date().getFullYear() + ' ' + B.business_name + (o.footer ? ' · ' + o.footer : '') + '</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\nconst waLink = (num, text) => num ? 'https://wa.me/' + String(num).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') + '?text=' + encodeURIComponent(text || '') : '';\n\nconst B = $('Load Client Config').item.json;\nconst R = $('Normalize Request').item.json;\nconst o = $('AI Thank-you Writer').item.json.output;\nconst link = B.google_review_link || B.website;\nreturn { json: { link,\n  html: brandEmail(B, { preheader: 'Thank you for choosing ' + B.business_name, title: 'Thank you, ' + (R.name || '').split(' ')[0] + '! 🙏', bodyHtml: o.email_html, ctaText: '⭐ Share your feedback on Google', ctaUrl: link }),\n  wa_link: waLink(R.phone, o.whatsapp_message + '\\n' + link) } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "c7ff2ede-3ff2-4404-8202-b50325dd39b1",
+      "name": "Build Review Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "486d8dbb-05d6-447c-ad31-25df44e922b8",
+              "leftValue": "={{ $('Normalize Request').item.json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6d8d1c59-9e96-4413-aa65-78495b7a63c8",
+      "name": "Customer Has Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1460,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize Request').item.json.email }}",
+        "subject": "={{ $('AI Thank-you Writer').item.json.output.subject }}",
+        "emailType": "html",
+        "message": "={{ $('Build Review Email').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "={{ $('Load Client Config').item.json.business_name }}"
+        }
+      },
+      "id": "ccde03aa-2da6-49af-8417-06d76de500f7",
+      "name": "Send Review Request",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1700,
+        -60
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "810bf51c-be1e-4932-a59e-fcecddfb5c78"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Client Config').item.json.telegram_chat_id }}",
+        "text": "=⭐ <b>Review request ready</b> — {{ $('Normalize Request').item.json.name }}\n{{ $('Normalize Request').item.json.email ? '✉️ Email sent.' : '✉️ No email.' }}\n{{ $('Build Review Email').item.json.wa_link ? '👉 <a href=\"' + $('Build Review Email').item.json.wa_link + '\">Send on WhatsApp (1 tap)</a>' : '' }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "6516f0e1-0b75-4e6a-8675-a43623fdf010",
+      "name": "Owner: WhatsApp Review Ask",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1940,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "d719378f-2c5f-4563-8875-93b98f498754"
+    },
+    {
+      "parameters": {
+        "formTitle": "New Google review",
+        "formDescription": "Paste a new review — AI drafts the reply.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client code",
+              "requiredField": true,
+              "placeholder": "mws-digital"
+            },
+            {
+              "fieldLabel": "Reviewer name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Rating",
+              "requiredField": true,
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "5"
+                  },
+                  {
+                    "option": "4"
+                  },
+                  {
+                    "option": "3"
+                  },
+                  {
+                    "option": "2"
+                  },
+                  {
+                    "option": "1"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Review text",
+              "requiredField": false,
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-review-reply",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Got it — the AI reply is on its way to Telegram ✅"
+            }
+          }
+        }
+      },
+      "id": "489cb033-70a3-4c90-840e-98a482b3f6dc",
+      "name": "New Google Review Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        440
+      ],
+      "webhookId": "73fdf0a6-1575-44d7-a86b-1eba42f7a82f"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai/review-received",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "ded04d42-d431-4805-90c0-30328cab57a1",
+      "name": "Review Received Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        620
+      ],
+      "webhookId": "b86e1a2b-83f2-45ca-947f-436750addec9"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3394d682-7b6d-425c-ba7d-6fceaa6f5565",
+              "name": "client_slug",
+              "value": "={{ $json.body?.client || $json['Client code'] || 'mws-digital' }}",
+              "type": "string"
+            },
+            {
+              "id": "5b516cb6-1487-45a3-8df9-1d7c5614a6e6",
+              "name": "reviewer",
+              "value": "={{ $json.body?.reviewer ?? $json['Reviewer name'] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b614bc6e-5f6d-4b83-914d-9a037ff81cf3",
+              "name": "rating",
+              "value": "={{ Number($json.body?.rating ?? $json.Rating ?? 5) }}",
+              "type": "number"
+            },
+            {
+              "id": "76d0eea8-d9e8-434f-94a5-cc536869e978",
+              "name": "text",
+              "value": "={{ $json.body?.text ?? $json['Review text'] ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "711aa033-d162-476d-a07f-43d69e792273",
+      "name": "Normalize Review",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "4f1f5f07-1240-4833-93cf-98b4734d0d05",
+      "name": "Client Config · Reviews",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        520
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Business: {{ $('Client Config · Reviews').item.json.business_name }} ({{ $('Client Config · Reviews').item.json.category }}, {{ $('Client Config · Reviews').item.json.city }})\nVoice: {{ $('Client Config · Reviews').item.json.brand_voice }}\nReviewer: {{ $('Normalize Review').item.json.reviewer }}\nRating: {{ $('Normalize Review').item.json.rating }}/5\nReview: {{ $('Normalize Review').item.json.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Write a public reply to this Google review as the business owner: personal, specific to what they said, 40-80 words, no generic templates, no discounts in public. For 1-3 stars: apologise sincerely, don't argue, invite them to continue privately (phone/WhatsApp), and set urgent=true with a concrete internal recovery_action. Light local SEO: naturally mention the service or city once if it fits. Reply in the reviewer's language."
+        }
+      },
+      "id": "da3bbefc-ad41-470c-ad5d-1c8c279c8f5a",
+      "name": "AI Review Responder",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        720,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "dbea6fb3-7603-4898-b602-dae1ead1190b",
+      "name": "Gemini · AI Review Responder",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        680,
+        720
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"sentiment\": \"positive\",\n \"urgent\": false,\n \"reply\": \"Thank you so much, Aman! ...\",\n \"recovery_action\": \"\"\n}"
+      },
+      "id": "6d94cb0c-bb77-4d19-a180-7f464f231994",
+      "name": "Parser · AI Review Responder",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO svc_reviews (client_slug, reviewer, rating, review_text, sentiment, urgent, ai_reply) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Review').item.json.client_slug, $('Normalize Review').item.json.reviewer, $('Normalize Review').item.json.rating, $('Normalize Review').item.json.text, $json.output.sentiment, $json.output.urgent, $json.output.reply ] }}"
+        }
+      },
+      "id": "49e390a8-729f-439e-a027-1360f99ff3b9",
+      "name": "Log Review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        980,
+        500
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Client Config · Reviews').item.json.telegram_chat_id }}",
+        "text": "={{ $('AI Review Responder').item.json.output.urgent ? '🚨 <b>URGENT — ' + $('Normalize Review').item.json.rating + '★ review</b>' : '⭐ <b>' + $('Normalize Review').item.json.rating + '★ review</b>' }} from {{ $('Normalize Review').item.json.reviewer }}\n<i>{{ $('Normalize Review').item.json.text }}</i>\n\n<b>Suggested reply (copy & paste on Google):</b>\n<code>{{ $('AI Review Responder').item.json.output.reply }}</code>{{ $('AI Review Responder').item.json.output.recovery_action ? '\\n\\n🛠 <b>Action:</b> ' + $('AI Review Responder').item.json.output.recovery_action : '' }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "daa5f425-3a74-473e-8ad0-64a805250ad2",
+      "name": "Send Reply Draft to Owner",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1220,
+        500
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "92f932d5-b0ac-4513-a00d-2ea88b083542"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "67023457-4be4-40df-960a-b678ed6f7dfa",
+      "name": "Monday 10 AM · Reputation Pulse",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.slug, c.business_name, c.telegram_chat_id,\n (SELECT COUNT(*) FROM svc_review_requests r WHERE r.client_slug=c.slug AND r.created_at > now()-interval '7 days') AS requests_sent,\n (SELECT COUNT(*) FROM svc_reviews v WHERE v.client_slug=c.slug AND v.created_at > now()-interval '7 days') AS reviews,\n (SELECT ROUND(AVG(rating),1) FROM svc_reviews v WHERE v.client_slug=c.slug AND v.created_at > now()-interval '7 days') AS avg_rating,\n (SELECT COUNT(*) FROM svc_reviews v WHERE v.client_slug=c.slug AND v.urgent AND v.created_at > now()-interval '7 days') AS urgent\nFROM svc_clients c WHERE c.active;",
+        "options": {}
+      },
+      "id": "3d1bfc63-06b9-40fa-a438-bf856c28246a",
+      "name": "Weekly Reputation Stats",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        900
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegram_chat_id }}",
+        "text": "=⭐ <b>Weekly reputation — {{ $json.business_name }}</b>\nReview requests sent: {{ $json.requests_sent }}\nNew reviews logged: {{ $json.reviews }} · Avg rating: {{ $json.avg_rating ?? '—' }}\nUrgent (1-3★): {{ $json.urgent }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "id": "b09fd6e7-7e59-4fa1-83d7-d165ab3ad962",
+      "name": "Send Weekly Pulse",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        900
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "a64892a5-fec7-4a79-9585-9f1c5e67dc90"
+    }
+  ],
+  "connections": {
+    "Gemini · AI Thank-you Writer": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Thank-you Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · AI Thank-you Writer": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Thank-you Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Completed Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Load Client Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Client Config": {
+      "main": [
+        [
+          {
+            "node": "AI Thank-you Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Thank-you Writer": {
+      "main": [
+        [
+          {
+            "node": "Log Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Review Request": {
+      "main": [
+        [
+          {
+            "node": "Build Review Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Review Email": {
+      "main": [
+        [
+          {
+            "node": "Customer Has Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Has Email?": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Owner: WhatsApp Review Ask",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Request": {
+      "main": [
+        [
+          {
+            "node": "Owner: WhatsApp Review Ask",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini · AI Review Responder": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Review Responder",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · AI Review Responder": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Review Responder",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Google Review Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Received Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Review": {
+      "main": [
+        [
+          {
+            "node": "Client Config · Reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client Config · Reviews": {
+      "main": [
+        [
+          {
+            "node": "AI Review Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Review Responder": {
+      "main": [
+        [
+          {
+            "node": "Log Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Review": {
+      "main": [
+        [
+          {
+            "node": "Send Reply Draft to Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monday 10 AM · Reputation Pulse": {
+      "main": [
+        [
+          {
+            "node": "Weekly Reputation Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Reputation Stats": {
+      "main": [
+        [
+          {
+            "node": "Send Weekly Pulse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

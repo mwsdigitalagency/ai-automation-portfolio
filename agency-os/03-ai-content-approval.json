@@ -1,0 +1,681 @@
+{
+  "name": "MWS OS · 03 AI Content Approval Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 3️⃣ AI Content Approval Pipeline\n**Stage 1 – AI QA:** Brand QA agent scores the draft (0‑10) against the client's stored brand voice, flags issues and rewrites the caption.\n**Stage 2 – Gate:** score < 7 → back to the team with AI feedback + rework task.\n**Stage 3 – Client approval:** Gmail *send & wait* — the client clicks Approve / Request changes; the workflow pauses until they respond.\n**Stage 4 – Outcome:** DB status updated, revision task auto-created, team notified.",
+        "height": 300,
+        "width": 700,
+        "color": 4
+      },
+      "id": "46f63f05-e106-46be-beff-c72be1c1bf23",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "MWS · Submit content for approval",
+        "formDescription": "Internal form for the content team.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Platform",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Instagram Post"
+                  },
+                  {
+                    "option": "Instagram Reel"
+                  },
+                  {
+                    "option": "LinkedIn"
+                  },
+                  {
+                    "option": "Facebook"
+                  },
+                  {
+                    "option": "YouTube Short"
+                  },
+                  {
+                    "option": "Blog"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Caption / Copy",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Creative URL (Drive/Canva link)"
+            },
+            {
+              "fieldLabel": "Planned Publish Date",
+              "fieldType": "date"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "path": "mws-content-approval"
+        }
+      },
+      "id": "079ae4ce-7fde-4486-bbaf-ab634f82b7a9",
+      "name": "Submit Content Draft",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        -192,
+        272
+      ],
+      "webhookId": "0512c07f-5ed6-4d90-9803-d0cbc63317ec"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, business_name, contact_name, email, brand_voice, ai_brief->>'target_audience' AS audience\nFROM clients WHERE email = lower($1) LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json['Client Email'] ] }}"
+        }
+      },
+      "id": "f2ecc282-5ccd-470e-96cb-5ff1fa4715a5",
+      "name": "Get Client Brand Voice",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        272
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Client: {{ $json.business_name }}\nBrand voice: {{ $json.brand_voice }}\nAudience: {{ $json.audience }}\nPlatform: {{ $('Submit Content Draft').item.json.Platform }}\n\nDRAFT:\n{{ $('Submit Content Draft').item.json['Caption / Copy'] }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a senior content editor at MWS Digital. Score the draft from 0-10 on brand-voice fit, hook strength, clarity, CTA and platform best practice. List concrete issues, check for compliance risks (false claims, sensitive topics, missing #ad disclosure), and return an improved caption in the same language with 3-8 relevant hashtags. Be strict but fair."
+        }
+      },
+      "id": "b20737a4-e1c7-43cb-9d3f-05eac9e77ea8",
+      "name": "Brand QA Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        288,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.3
+        },
+        "modelName": "models/gemini-3.5-flash-lite"
+      },
+      "id": "61f738cc-589f-439e-b9c8-683d3c357a84",
+      "name": "Gemini Flash-Lite",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        256,
+        480
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"score\": 8,\n  \"issues\": [\n    \"Weak CTA\"\n  ],\n  \"compliance_ok\": true,\n  \"improved_caption\": \"...\",\n  \"hashtags\": [\n    \"#noida\"\n  ],\n  \"summary\": \"One-line verdict\"\n}"
+      },
+      "id": "5bb955fb-acd2-4351-b4f4-d8932337f538",
+      "name": "QA JSON Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO content (client_id, platform, caption, asset_url, scheduled_for, ai_score, ai_feedback, status)\nVALUES ($1,$2,$3,$4,NULLIF($5,'')::date,$6,$7::jsonb,'in_review') RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $('Get Client Brand Voice').item.json.id, $('Submit Content Draft').item.json.Platform, $json.output.improved_caption, $('Submit Content Draft').item.json['Creative URL (Drive/Canva link)'] || '', $('Submit Content Draft').item.json['Planned Publish Date'] || '', $json.output.score, JSON.stringify($json.output) ] }}"
+        }
+      },
+      "id": "125431cc-3802-4e80-ba08-093a0f6482f4",
+      "name": "Save Draft to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        672,
+        272
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "45cc5b51-40f2-4f0e-bbb4-e2172e413d9f",
+              "leftValue": "={{ $('Brand QA Agent').item.json.output.score }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 7
+            },
+            {
+              "id": "b6056e93-7f52-43a8-8e10-9eb318d10ff0",
+              "leftValue": "={{ $('Brand QA Agent').item.json.output.compliance_ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "692919a5-527f-4765-a08e-007814331a43",
+      "name": "Quality Gate (score ≥ 7)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        912,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE content SET status = 'client_review' WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Save Draft to DB').item.json.id ] }}"
+        }
+      },
+      "id": "1e7fd833-1cdf-40a6-a416-f61b59363fb7",
+      "name": "Mark Client Review",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1152,
+        144
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('Get Client Brand Voice').item.json.email }}",
+        "subject": "=Approval needed: {{ $('Submit Content Draft').item.json.Platform }} for {{ $('Get Client Brand Voice').item.json.business_name }}",
+        "message": "=Hi {{ $('Get Client Brand Voice').item.json.contact_name }},\n\nYour next {{ $('Submit Content Draft').item.json.Platform }} is ready for review.\n\n{{ $('Brand QA Agent').item.json.output.improved_caption }}\n\n{{ $('Brand QA Agent').item.json.output.hashtags.join(' ') }}\n\nCreative: {{ $('Submit Content Draft').item.json['Creative URL (Drive/Canva link)'] || 'attached in shared drive' }}\nPlanned date: {{ $('Submit Content Draft').item.json['Planned Publish Date'] || 'TBD' }}\n\n– Team MWS Digital",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "✅ Approve",
+            "disapproveLabel": "✏️ Request changes"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 72
+            }
+          }
+        }
+      },
+      "id": "9974fa4d-1a94-42fc-abfc-f8e460cce080",
+      "name": "Ask Client to Approve (Send & Wait)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1392,
+        144
+      ],
+      "webhookId": "0cea3452-3d5f-4bb2-80f2-822cd8598aee",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9e18bd4a-0c0c-49c3-8c3f-f2f2c2d2dae9",
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c3746f66-7244-4445-8c2f-141286a76a19",
+      "name": "Client Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1632,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE content SET status = 'approved', approved_at = now() WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Save Draft to DB').item.json.id ] }}"
+        }
+      },
+      "id": "2dbf793e-1e5a-4b53-a44b-0d00ce6a75ae",
+      "name": "Mark Approved",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1872,
+        48
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=✅ <b>Approved by client</b>\n{{ $('Get Client Brand Voice').item.json.business_name }} · {{ $('Submit Content Draft').item.json.Platform }}\nAI score: {{ $('Brand QA Agent').item.json.output.score }}/10 — schedule it for {{ $('Submit Content Draft').item.json['Planned Publish Date'] || 'next slot' }}.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "27ff8c62-00f2-4522-85f5-329eb42ca26d",
+      "name": "Notify: Ready to Publish",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2112,
+        48
+      ],
+      "webhookId": "56225499-3955-44a9-8611-acac803c3f72",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE content SET status = 'revision' WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Save Draft to DB').item.json.id ] }}"
+        }
+      },
+      "id": "629c08f2-de72-4319-8532-51e8b54c8177",
+      "name": "Mark Revision",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1872,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mws-create-tasks",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ client_id: $('Get Client Brand Voice').item.json.id, source: 'revision', ai_tasks: [{ title: 'Revise ' + $('Submit Content Draft').item.json.Platform + ' (content #' + $('Save Draft to DB').item.json.id + ')', service: 'Social Media Management', priority: 'high', due_in_days: 1, description: 'Client requested changes on the approval email.' }] }) }}",
+        "options": {}
+      },
+      "id": "9a82934f-9b50-40ba-bbab-0e2554649bd4",
+      "name": "Create Revision Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2112,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=✏️ <b>Client requested changes</b>\n{{ $('Get Client Brand Voice').item.json.business_name }} · {{ $('Submit Content Draft').item.json.Platform }} (content #{{ $('Save Draft to DB').item.json.id }}). Revision task created, due tomorrow.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "8e4b1609-88e0-4b81-bf17-8ee30c998a1e",
+      "name": "Notify: Changes Requested",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2352,
+        240
+      ],
+      "webhookId": "c68bde06-9184-4beb-86e2-049388688692",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE content SET status = 'needs_rework' WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Save Draft to DB').item.json.id ] }}"
+        }
+      },
+      "id": "c979f822-e6ba-4f21-930a-617d2e91f8f3",
+      "name": "Mark Needs Rework",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1152,
+        448
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:5678/webhook/mws-create-tasks",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ client_id: $('Get Client Brand Voice').item.json.id, source: 'revision', ai_tasks: [{ title: 'Rework draft #' + $('Save Draft to DB').item.json.id + ' (AI score ' + $('Brand QA Agent').item.json.output.score + '/10)', service: 'Social Media Management', priority: 'medium', due_in_days: 1, description: $('Brand QA Agent').item.json.output.issues.join('; ') }] }) }}",
+        "options": {}
+      },
+      "id": "9f548fc0-4a8c-4e93-bf39-d34a4c4e6fb5",
+      "name": "Create Rework Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1392,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ <b>Draft blocked by AI QA</b> ({{ $('Brand QA Agent').item.json.output.score }}/10)\n{{ $('Get Client Brand Voice').item.json.business_name }} · {{ $('Submit Content Draft').item.json.Platform }}\n\n<b>Issues:</b>\n• {{ $('Brand QA Agent').item.json.output.issues.join('\\n• ') }}\n\n<b>Suggested rewrite:</b>\n{{ $('Brand QA Agent').item.json.output.improved_caption }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "b4133f0a-459b-47ac-bb24-73ef3d93e6b1",
+      "name": "Send AI Feedback to Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1632,
+        448
+      ],
+      "webhookId": "c6af6f26-3517-4849-b2cc-15bbe0602b4d",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "QA JSON Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Brand QA Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Content Draft": {
+      "main": [
+        [
+          {
+            "node": "Get Client Brand Voice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Client Brand Voice": {
+      "main": [
+        [
+          {
+            "node": "Brand QA Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brand QA Agent": {
+      "main": [
+        [
+          {
+            "node": "Save Draft to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Draft to DB": {
+      "main": [
+        [
+          {
+            "node": "Quality Gate (score ≥ 7)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Gate (score ≥ 7)": {
+      "main": [
+        [
+          {
+            "node": "Mark Client Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Needs Rework",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Client Review": {
+      "main": [
+        [
+          {
+            "node": "Ask Client to Approve (Send & Wait)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Client to Approve (Send & Wait)": {
+      "main": [
+        [
+          {
+            "node": "Client Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Client Approved?": {
+      "main": [
+        [
+          {
+            "node": "Mark Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Revision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Approved": {
+      "main": [
+        [
+          {
+            "node": "Notify: Ready to Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Revision": {
+      "main": [
+        [
+          {
+            "node": "Create Revision Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Revision Task": {
+      "main": [
+        [
+          {
+            "node": "Notify: Changes Requested",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Needs Rework": {
+      "main": [
+        [
+          {
+            "node": "Create Rework Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Rework Task": {
+      "main": [
+        [
+          {
+            "node": "Send AI Feedback to Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Flash-Lite": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Brand QA Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,27 @@
+# MWS Digital website chat — Cloudflare Worker (free plan)
+# Deploy:  npx wrangler@4 deploy        (from this folder, after `npx wrangler@4 login`)
+# Keys are NOT here. Add them in the Cloudflare dashboard as encrypted secrets:
+#   GEMINI_API_KEY, HUBSPOT_TOKEN, TELEGRAM_BOT_TOKEN
+name = "mws-chat"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+# system-prompt.md (one folder up) is bundled into the Worker as plain text
+[[rules]]
+type = "Text"
+globs = ["**/*.md"]
+fallthrough = true
+
+[vars]
+ALLOWED_ORIGINS = "https://mwsdigital.in,https://www.mwsdigital.in,http://localhost:8771,http://127.0.0.1:8771"
+# tried in order: if one model's free daily quota is used up (or it is retired), the next one answers
+GEMINI_MODELS = "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-2.5-flash"
+TELEGRAM_CHAT_ID = "YOUR_TELEGRAM_CHAT_ID"
+HUBSPOT_PORTAL = "YOUR_HUBSPOT_PORTAL_ID"
+HUBSPOT_UI = "https://app-na2.hubspot.com"
+
+# Workers Logs (free: 200,000 events a day). The code logs only status codes, never chat text.
+[observability]
+enabled = true

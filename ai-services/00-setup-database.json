@@ -1,0 +1,53 @@
+{
+  "name": "MWS AI · 0 Setup Database (run once)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f53a19bb-36a7-4588-b2c0-0bdd0f090272",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- =====================================================================\n-- MWS Digital — AI Services (multi-client) schema · PostgreSQL / Supabase FREE\n-- One n8n instance can serve many clients: every row carries client_slug.\n-- =====================================================================\n\nCREATE TABLE IF NOT EXISTS svc_clients (\n  slug               TEXT PRIMARY KEY,\n  business_name      TEXT NOT NULL,\n  owner_name         TEXT,\n  owner_email        TEXT,\n  telegram_chat_id   TEXT,\n  whatsapp           TEXT,          -- digits with country code, e.g. 91XXXXXXXXXX\n  phone              TEXT,\n  website            TEXT,\n  city               TEXT,\n  category           TEXT,\n  services           TEXT,\n  brand_voice        TEXT,\n  faq                TEXT,          -- knowledge base for the chatbot\n  google_review_link TEXT,\n  brand_color        TEXT DEFAULT '#FF6A4D',\n  brand_dark         TEXT DEFAULT '#06051A',\n  logo_url           TEXT,\n  plan               TEXT,\n  active             BOOLEAN NOT NULL DEFAULT true,\n  created_at         TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS svc_leads (\n  id                     SERIAL PRIMARY KEY,\n  client_slug            TEXT NOT NULL REFERENCES svc_clients(slug) ON DELETE CASCADE,\n  name                   TEXT,\n  email                  TEXT,\n  phone                  TEXT,\n  source                 TEXT,\n  message                TEXT,\n  score                  INT,\n  tier                   TEXT,\n  intent                 TEXT,\n  summary                TEXT,\n  status                 TEXT NOT NULL DEFAULT 'new',\n  follow_ups             INT NOT NULL DEFAULT 0,\n  first_response_seconds INT,\n  last_contacted_at      TIMESTAMPTZ,\n  created_at             TIMESTAMPTZ NOT NULL DEFAULT now()\n);\nCREATE UNIQUE INDEX IF NOT EXISTS uq_svc_leads_client_contact\n  ON svc_leads (client_slug, COALESCE(NULLIF(email,''), phone));\n\nCREATE TABLE IF NOT EXISTS svc_review_requests (\n  id             SERIAL PRIMARY KEY,\n  client_slug    TEXT NOT NULL REFERENCES svc_clients(slug) ON DELETE CASCADE,\n  customer_name  TEXT,\n  customer_email TEXT,\n  customer_phone TEXT,\n  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS svc_reviews (\n  id          SERIAL PRIMARY KEY,\n  client_slug TEXT NOT NULL REFERENCES svc_clients(slug) ON DELETE CASCADE,\n  reviewer    TEXT,\n  rating      INT,\n  review_text TEXT,\n  sentiment   TEXT,\n  urgent      BOOLEAN DEFAULT false,\n  ai_reply    TEXT,\n  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS svc_content (\n  id          SERIAL PRIMARY KEY,\n  client_slug TEXT NOT NULL REFERENCES svc_clients(slug) ON DELETE CASCADE,\n  week_start  DATE,\n  day         INT,\n  format      TEXT,\n  topic       TEXT,\n  hook        TEXT,\n  script      TEXT,\n  caption     TEXT,\n  hashtags    TEXT,\n  status      TEXT NOT NULL DEFAULT 'draft',\n  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS svc_chat_logs (\n  id           SERIAL PRIMARY KEY,\n  client_slug  TEXT NOT NULL REFERENCES svc_clients(slug) ON DELETE CASCADE,\n  channel      TEXT,\n  session_id   TEXT,\n  user_message TEXT,\n  bot_reply    TEXT,\n  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS svc_seo_audits (\n  id          SERIAL PRIMARY KEY,\n  client_slug TEXT REFERENCES svc_clients(slug) ON DELETE SET NULL,\n  business    TEXT,\n  url         TEXT,\n  email       TEXT,\n  score       INT,\n  findings    JSONB,\n  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE TABLE IF NOT EXISTS svc_reports (\n  id          SERIAL PRIMARY KEY,\n  client_slug TEXT NOT NULL REFERENCES svc_clients(slug) ON DELETE CASCADE,\n  period      TEXT,\n  metrics     JSONB,\n  summary     TEXT,\n  sent_at     TIMESTAMPTZ NOT NULL DEFAULT now()\n);\n\nCREATE INDEX IF NOT EXISTS idx_svc_leads_client_time   ON svc_leads (client_slug, created_at DESC);\nCREATE INDEX IF NOT EXISTS idx_svc_reviews_client_time ON svc_reviews (client_slug, created_at DESC);\nCREATE INDEX IF NOT EXISTS idx_svc_chat_client_time    ON svc_chat_logs (client_slug, created_at DESC);\n\n-- MWS Digital is client #1 (demo + own marketing)\nINSERT INTO svc_clients (slug, business_name, owner_name, owner_email, telegram_chat_id, whatsapp, phone, website, city, category, services, brand_voice, faq, logo_url, plan)\nVALUES ('mws-digital', 'MWS Digital', 'Sourav Pundir', 'owner@example.com', 'YOUR_TELEGRAM_CHAT_ID', '91XXXXXXXXXX', '+91 XXXXX XXXXX',\n 'https://mwsdigital.in', 'Noida', 'Marketing + AI automation agency',\n 'Google Business Profile & reviews, AI search visibility, Instagram reels & social media, Meta & Google local ads, websites & landing pages, AI lead responder, AI chatbots, WhatsApp/AI automation, monthly reporting',\n 'Friendly, expert, practical, no jargon. Simple English with light Hinglish is fine.',\n 'MWS Digital is a Marketing + AI automation agency in Noida for local businesses (coaching institutes, preschools, salons, gyms, clinics, interior designers, home services, cafes). We combine marketing (Google Maps/GBP, Instagram reels, local ads, websites) with AI automation (instant lead replies, review system, content engine, chatbots, monthly reports). Every client starts with a free audit. Contact: WhatsApp +91 XXXXX XXXXX, call +91 XXXXX XXXXX, hello@example.com, website mwsdigital.in. Pricing depends on the package; share it only after understanding needs and offer a free audit call.',\n 'https://mwsdigital.in/assets/img/logo-light.png', 'internal')\nON CONFLICT (slug) DO NOTHING;\n",
+        "options": {}
+      },
+      "id": "f72ea0bd-0ea4-4ded-9e6a-cbaa633bfb90",
+      "name": "Create Tables + Seed MWS",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Create Tables + Seed MWS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

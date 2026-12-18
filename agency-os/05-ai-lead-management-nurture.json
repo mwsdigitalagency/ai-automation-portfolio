@@ -1,0 +1,860 @@
+{
+  "name": "MWS OS · 05 AI Lead Management & Nurture",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 5️⃣ AI Lead Management\n**Capture:** `POST /webhook/mws-new-lead` (website form, landing page, Meta lead ads via free webhook).\n**Qualify:** AI SDR agent scores 0‑100 (BANT-style), tiers hot/warm/cold and drafts a personalised reply.\n**Store:** upsert into Postgres (dedupe on email).\n**Route:** 🔥 hot → instant Telegram alert + personalised email within 60s · 🌤 warm → nurture · ❄️ cold → logged.\n**Nurture (daily 11 AM):** AI follow-ups to warm leads every 3 days, max 3 touches.",
+        "height": 320,
+        "width": 680,
+        "color": 4
+      },
+      "id": "c2b27e59-fe04-4777-a7b7-f86da4ccd6d1",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mws-new-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "24c3b895-c046-46da-b8a5-0b43e8541a79",
+      "name": "New Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        288
+      ],
+      "webhookId": "425222bc-913f-4231-b126-5736c54e5cd6"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3ea7e59f-ccc4-4691-8ef8-050dd05425ce",
+              "name": "name",
+              "value": "={{ ($json.body.name || $json.body.full_name || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "503c702a-b998-4bb0-bebe-cb4b222188f5",
+              "name": "email",
+              "value": "={{ ($json.body.email || '').trim().toLowerCase() }}",
+              "type": "string"
+            },
+            {
+              "id": "bf70f1f2-e4d1-4064-8182-e0e845e9f8cc",
+              "name": "phone",
+              "value": "={{ $json.body.phone || $json.body.phone_number || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a794ee30-2b40-4e23-b128-241bc2794088",
+              "name": "company",
+              "value": "={{ $json.body.company || $json.body.business || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "7a4cbefe-5074-4fe4-8132-7dcdcd43d191",
+              "name": "source",
+              "value": "={{ $json.body.source || $json.headers.referer || 'website' }}",
+              "type": "string"
+            },
+            {
+              "id": "66dba5d3-6777-4d10-ad63-1940cd114be4",
+              "name": "message",
+              "value": "={{ $json.body.message || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "962cdae8-72e6-498c-a2ed-3dd0f56dbe30",
+              "name": "budget",
+              "value": "={{ $json.body.budget || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "44520c92-89b9-4f73-99d5-d16a20149927",
+      "name": "Normalize Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        48,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "577ad156-895e-4e46-8d00-0065f3f7d499",
+              "leftValue": "={{ $json.email }}",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              },
+              "rightValue": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "0e2305b7-e0b2-4820-a92e-7b907cad4e1e",
+      "name": "Valid Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        288,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: 'valid email required' } }}",
+        "options": {}
+      },
+      "id": "07193135-e48e-4cf5-9751-69efc5c295cf",
+      "name": "Reject Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        528,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Inbound lead for MWS Digital:\nName: {{ $json.name }}\nCompany: {{ $json.company }}\nSource: {{ $json.source }}\nBudget: {{ $json.budget }}\nMessage: {{ $json.message }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an SDR at MWS Digital, a digital marketing agency in Noida (services: SEO, social media, performance ads, websites, content, email). Qualify the lead using BANT signals. Score 0-100. Tier: hot (>=70, clear need + budget/urgency), warm (40-69), cold (<40 or spam/irrelevant). Identify the most relevant service. Write a short, personal first reply email in simple HTML that references their message, suggests one quick win and proposes a free 20-minute call. Start with 'Hi <first name>,'. Do NOT add any sign-off, name or signature at the end — MWS Digital's branded signature is added automatically."
+        }
+      },
+      "id": "f4a085c4-8925-4da3-9746-241d8495eb57",
+      "name": "AI SDR Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        528,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.4
+        },
+        "modelName": "models/gemini-3.5-flash-lite"
+      },
+      "id": "7ca56176-be55-4275-b3b0-cead3377e3c1",
+      "name": "Gemini Flash-Lite",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        496,
+        464
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"score\": 78,\n  \"tier\": \"hot\",\n  \"service_interest\": \"Performance Ads\",\n  \"summary\": \"D2C skincare brand, \\u20b950k/mo budget, wants sales fast\",\n  \"is_spam\": false,\n  \"reply_subject\": \"Quick idea for ...\",\n  \"reply_html\": \"<p>Hi ...</p>\"\n}"
+      },
+      "id": "87f90f76-57f2-40b9-81fa-67d9929f0898",
+      "name": "Lead JSON Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO leads (name, email, phone, company, source, message, budget, service_interest, ai_score, tier, ai_summary)\nVALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)\nON CONFLICT (email) DO UPDATE SET message = EXCLUDED.message, ai_score = EXCLUDED.ai_score, tier = EXCLUDED.tier,\n  ai_summary = EXCLUDED.ai_summary, service_interest = EXCLUDED.service_interest\nRETURNING id, (xmax = 0) AS is_new;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Lead').item.json.name, $('Normalize Lead').item.json.email, $('Normalize Lead').item.json.phone, $('Normalize Lead').item.json.company, $('Normalize Lead').item.json.source, $('Normalize Lead').item.json.message, $('Normalize Lead').item.json.budget, $json.output.service_interest, $json.output.score, $json.output.is_spam ? 'cold' : $json.output.tier, $json.output.summary ] }}"
+        }
+      },
+      "id": "dcca8599-8c08-48ba-b2fe-92a5ee231e71",
+      "name": "Upsert Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        896,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, lead_id: $json.id } }}",
+        "options": {}
+      },
+      "id": "06bf2997-bc5c-43c4-9efd-e4437d4c0cfb",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8045554f-b80f-441e-b768-daa4cc67a592",
+                    "leftValue": "={{ $('AI SDR Agent').item.json.output.tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "hot"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e4e9ced2-e791-4eb4-b386-3572514736a9",
+                    "leftValue": "={{ $('AI SDR Agent').item.json.output.tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "warm"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "27d0d015-e309-44a3-bbfc-fc35cfa2c977",
+                    "leftValue": "={{ $('AI SDR Agent').item.json.output.tier }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "cold"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cold"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "18f3acf0-019d-4b42-842a-51ae74e430cd",
+      "name": "Route by Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1616,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔥 <b>HOT LEAD ({{ $('AI SDR Agent').item.json.output.score }}/100)</b>\n{{ $('Normalize Lead').item.json.name }} · {{ $('Normalize Lead').item.json.company }}\n📞 {{ $('Normalize Lead').item.json.phone }} · ✉️ {{ $('Normalize Lead').item.json.email }}\nInterest: {{ $('AI SDR Agent').item.json.output.service_interest }}\n\n{{ $('AI SDR Agent').item.json.output.summary }}\n\n👉 Call within 15 minutes.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "027ccb53-7e5e-4e80-beba-ab5564ad2ae2",
+      "name": "🔥 Hot Lead Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1856,
+        80
+      ],
+      "webhookId": "5ec1b867-78af-4050-8baf-39377ea6a088",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize Lead').item.json.email }}",
+        "subject": "={{ $('AI SDR Agent').item.json.output.reply_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Build Branded Reply').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "4cda9dd9-f571-4457-a7bf-cb65421e06c0",
+      "name": "Personalised Reply (Hot)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2096,
+        80
+      ],
+      "webhookId": "28481a39-4e5c-4a43-a85c-1156bb1560e0",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize Lead').item.json.email }}",
+        "subject": "={{ $('AI SDR Agent').item.json.output.reply_subject }}",
+        "emailType": "html",
+        "message": "={{ $('Build Branded Reply').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "757479f3-ea5d-43e1-ac94-d0062706c87e",
+      "name": "Personalised Reply (Warm)",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1856,
+        272
+      ],
+      "webhookId": "62d95c6b-da58-4f55-9fe7-22c088fc9d05",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = CASE WHEN tier='hot' THEN 'contacted' ELSE 'nurturing' END, last_contacted_at = now(), follow_up_count = follow_up_count + 1 WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Upsert Lead').item.json.id ] }}"
+        }
+      },
+      "id": "3bae38e9-b32a-4c5a-a5ef-a181527cf50d",
+      "name": "Mark Contacted",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2336,
+        192
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = 'lost' WHERE id = $1 AND $2::boolean;",
+        "options": {
+          "queryReplacement": "={{ [ $('Upsert Lead').item.json.id, $('AI SDR Agent').item.json.output.is_spam ] }}"
+        }
+      },
+      "id": "c29b0579-108e-4003-8c3f-304eb6b8a68f",
+      "name": "Log Cold Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1856,
+        448
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 11
+            }
+          ]
+        }
+      },
+      "id": "a5243314-29f8-4d16-8aff-48b2fb388880",
+      "name": "Daily · 11 AM Nurture",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, name, email, company, message, service_interest, follow_up_count FROM leads\nWHERE tier = 'warm' AND status = 'nurturing' AND follow_up_count < 4\n  AND last_contacted_at < now() - interval '3 days'\nLIMIT 25;",
+        "options": {}
+      },
+      "id": "e2b04475-352a-4148-b9ce-b6b7ce53cb01",
+      "name": "Warm Leads Due Follow-up",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        752
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Lead: {{ $json.name }} ({{ $json.company }})\nOriginal message: {{ $json.message }}\nService interest: {{ $json.service_interest }}\nThis is follow-up #{{ $json.follow_up_count }} (1 = first follow-up).",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Write a short, value-first follow-up email for MWS Digital. Follow-up 1: share a quick tip relevant to their service. Follow-up 2: share a mini case-study style result (no fake client names, describe generically). Follow-up 3: polite break-up email. Never pushy. Simple HTML. Start with 'Hi <first name>,'. Do NOT add any sign-off, name or signature at the end — MWS Digital's branded signature is added automatically."
+        }
+      },
+      "id": "a3ee2996-d088-4459-a22b-e69e2130fbde",
+      "name": "AI Follow-up Writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        288,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.6
+        },
+        "modelName": "models/gemini-3.5-flash-lite"
+      },
+      "id": "628719f5-6f62-4035-93e0-95f95df867eb",
+      "name": "Gemini (Nurture)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        256,
+        944
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"subject\": \"...\",\n  \"html\": \"<p>...</p>\"\n}"
+      },
+      "id": "97b8a6ab-b8dd-403a-b39f-1b66f4733d47",
+      "name": "Follow-up Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Warm Leads Due Follow-up').item.json.email }}",
+        "subject": "={{ $('AI Follow-up Writer').item.json.output.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Sourav Pundir | MWS Digital"
+        }
+      },
+      "id": "f6ff65dc-16ca-4ab8-9de6-dde235c684fa",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        896,
+        752
+      ],
+      "webhookId": "cb7000c6-13dc-448a-971f-ec8bce8dada8",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET follow_up_count = follow_up_count + 1, last_contacted_at = now(),\n  status = CASE WHEN follow_up_count + 1 >= 4 THEN 'lost' ELSE status END WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $('Warm Leads Due Follow-up').item.json.id ] }}"
+        }
+      },
+      "id": "95c1e0b7-1c08-4c8c-8e66-3e3f413000e4",
+      "name": "Update Nurture State",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1136,
+        752
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const BRAND = { bg: '#06051A', accent: '#FF6A4D', logo: 'https://mwsdigital.in/assets/img/logo-light.png', site: 'https://mwsdigital.in', email: 'hello@example.com', phone: '+91 XXXXX XXXXX', tel: '+91XXXXXXXXXX', whatsapp: 'https://wa.me/91XXXXXXXXXX' };\n// Reusable branded email wrapper: logo header, title, body, CTA button, founder signature, footer\nfunction brandEmail(o) {\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 28px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + BRAND.accent + ';color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + BRAND.bg + ';padding:0 32px 26px;color:#ffffff;font-size:24px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + BRAND.accent + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const signature = '<tr><td style=\"padding:4px 32px 28px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:18px;font-size:14px;line-height:1.7;color:#1d1d2b\">'\n    + '<b style=\"font-size:15px\">Sourav Pundir</b><br><span style=\"color:' + BRAND.accent + ';font-weight:bold\">Founder, MWS Digital</span><br>'\n    + '📞 <a href=\"tel:' + BRAND.tel + '\" style=\"color:#1d1d2b;text-decoration:none\">' + BRAND.phone + '</a> &nbsp;·&nbsp; 💬 <a href=\"' + BRAND.whatsapp + '\" style=\"color:#1d1d2b\">WhatsApp</a><br>'\n    + '✉️ <a href=\"mailto:' + BRAND.email + '\" style=\"color:#1d1d2b\">' + BRAND.email + '</a> &nbsp;·&nbsp; 🌐 <a href=\"' + BRAND.site + '\" style=\"color:#1d1d2b\">mwsdigital.in</a><br>'\n    + '<span style=\"color:#777777\">Noida, Uttar Pradesh</span></div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\">'\n    + '<span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:24px 32px\"><a href=\"' + BRAND.site + '\"><img src=\"' + BRAND.logo + '\" alt=\"MWS Digital\" width=\"180\" style=\"display:block;border:0;width:180px;height:auto\"></a></td></tr>'\n    + title\n    + '<tr><td style=\"padding:28px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>'\n    + cta + signature\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:16px 32px;color:#a9a8c3;font-size:12px;line-height:1.5\">Google Maps · AI search · Reels · Ads · WhatsApp automation — one growth system for local businesses.<br>© ' + new Date().getFullYear() + ' MWS Digital, Noida</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\n\nconst o = $('AI SDR Agent').item.json.output;\nreturn { json: { html: brandEmail({ preheader: o.reply_subject, title: '', bodyHtml: o.reply_html, ctaText: 'Book a free 20-min call on WhatsApp', ctaUrl: BRAND.whatsapp }) } };"
+      },
+      "id": "ae3ab0cf-769b-49dd-9e33-325a96b4d71b",
+      "name": "Build Branded Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const BRAND = { bg: '#06051A', accent: '#FF6A4D', logo: 'https://mwsdigital.in/assets/img/logo-light.png', site: 'https://mwsdigital.in', email: 'hello@example.com', phone: '+91 XXXXX XXXXX', tel: '+91XXXXXXXXXX', whatsapp: 'https://wa.me/91XXXXXXXXXX' };\n// Reusable branded email wrapper: logo header, title, body, CTA button, founder signature, footer\nfunction brandEmail(o) {\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 28px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + BRAND.accent + ';color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + BRAND.bg + ';padding:0 32px 26px;color:#ffffff;font-size:24px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + BRAND.accent + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const signature = '<tr><td style=\"padding:4px 32px 28px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:18px;font-size:14px;line-height:1.7;color:#1d1d2b\">'\n    + '<b style=\"font-size:15px\">Sourav Pundir</b><br><span style=\"color:' + BRAND.accent + ';font-weight:bold\">Founder, MWS Digital</span><br>'\n    + '📞 <a href=\"tel:' + BRAND.tel + '\" style=\"color:#1d1d2b;text-decoration:none\">' + BRAND.phone + '</a> &nbsp;·&nbsp; 💬 <a href=\"' + BRAND.whatsapp + '\" style=\"color:#1d1d2b\">WhatsApp</a><br>'\n    + '✉️ <a href=\"mailto:' + BRAND.email + '\" style=\"color:#1d1d2b\">' + BRAND.email + '</a> &nbsp;·&nbsp; 🌐 <a href=\"' + BRAND.site + '\" style=\"color:#1d1d2b\">mwsdigital.in</a><br>'\n    + '<span style=\"color:#777777\">Noida, Uttar Pradesh</span></div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\">'\n    + '<span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:24px 32px\"><a href=\"' + BRAND.site + '\"><img src=\"' + BRAND.logo + '\" alt=\"MWS Digital\" width=\"180\" style=\"display:block;border:0;width:180px;height:auto\"></a></td></tr>'\n    + title\n    + '<tr><td style=\"padding:28px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>'\n    + cta + signature\n    + '<tr><td style=\"background:' + BRAND.bg + ';padding:16px 32px;color:#a9a8c3;font-size:12px;line-height:1.5\">Google Maps · AI search · Reels · Ads · WhatsApp automation — one growth system for local businesses.<br>© ' + new Date().getFullYear() + ' MWS Digital, Noida</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\n\nconst o = $('AI Follow-up Writer').item.json.output;\nreturn { json: { html: brandEmail({ preheader: o.subject, title: '', bodyHtml: o.html, ctaText: 'Book a free 20-min call', ctaUrl: BRAND.whatsapp }) } };"
+      },
+      "id": "7b313c8f-fb56-406e-9759-25fd0f96e063",
+      "name": "Build Branded Follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Lead JSON Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI SDR Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead": {
+      "main": [
+        [
+          {
+            "node": "Valid Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Email?": {
+      "main": [
+        [
+          {
+            "node": "AI SDR Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI SDR Agent": {
+      "main": [
+        [
+          {
+            "node": "Upsert Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Lead": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200": {
+      "main": [
+        [
+          {
+            "node": "Build Branded Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Tier": {
+      "main": [
+        [
+          {
+            "node": "🔥 Hot Lead Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Personalised Reply (Warm)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Cold Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔥 Hot Lead Alert": {
+      "main": [
+        [
+          {
+            "node": "Personalised Reply (Hot)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Personalised Reply (Hot)": {
+      "main": [
+        [
+          {
+            "node": "Mark Contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Personalised Reply (Warm)": {
+      "main": [
+        [
+          {
+            "node": "Mark Contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini (Nurture)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Follow-up Writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Follow-up Writer",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily · 11 AM Nurture": {
+      "main": [
+        [
+          {
+            "node": "Warm Leads Due Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warm Leads Due Follow-up": {
+      "main": [
+        [
+          {
+            "node": "AI Follow-up Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Follow-up Writer": {
+      "main": [
+        [
+          {
+            "node": "Build Branded Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Update Nurture State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Flash-Lite": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI SDR Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Branded Reply": {
+      "main": [
+        [
+          {
+            "node": "Route by Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Branded Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

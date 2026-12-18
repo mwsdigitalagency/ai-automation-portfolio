@@ -1,0 +1,378 @@
+{
+  "name": "MWS OS · 02 Automated Task Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 2️⃣ Automated Task Engine (micro-service)\n**A) Webhook `POST /webhook/mws-create-tasks`** — called by Onboarding & Content Approval. Merges service SOP templates + AI-generated tasks, dedupes, assigns role/priority/due date, bulk inserts.\n\n**B) Monthly (1st, 9 AM)** — creates recurring deliverables for every active client.\n\n**C) Daily (9:30 AM)** — overdue / due-today digest to the team on Telegram.",
+        "height": 280,
+        "width": 640,
+        "color": 4
+      },
+      "id": "19dde0d0-12cb-4ca2-b831-9dfb2574f340",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mws-create-tasks",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "ebfc2d7f-72f4-45fa-92f0-5ef9b0b8d6a7",
+      "name": "Task Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -192,
+        240
+      ],
+      "webhookId": "271f9bc8-c412-4814-a1e5-880ac1114860"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Service SOP templates: [title, assignee_role, priority, due_in_days]\nconst SOP = {\n  'SEO': [['Technical SEO audit','SEO Specialist','high',5],['Keyword research & mapping','SEO Specialist','high',7],['Google Business Profile optimisation','SEO Specialist','medium',10]],\n  'Social Media Management': [['Brand kit & content pillars','Content Strategist','high',3],['Instagram profile optimisation','Social Media Manager','high',4],['First 2-week content calendar','Social Media Manager','high',7]],\n  'Performance Ads': [['Pixel / CAPI & GA4 conversion setup','Ads Specialist','urgent',3],['Audience & campaign structure','Ads Specialist','high',6],['Launch first test campaign','Ads Specialist','high',10]],\n  'Website Development': [['Sitemap & wireframes','Web Developer','high',5],['Speed & mobile audit','Web Developer','medium',7]],\n  'Content Marketing': [['Blog topic cluster plan','Content Writer','medium',7],['First 2 blog posts','Content Writer','medium',14]],\n  'Email Marketing': [['Email list audit & segmentation','Email Marketer','medium',6],['Welcome automation sequence','Email Marketer','medium',12]],\n};\nconst ROLE = {'SEO':'SEO Specialist','Social Media Management':'Social Media Manager','Performance Ads':'Ads Specialist','Website Development':'Web Developer','Content Marketing':'Content Writer','Email Marketing':'Email Marketer'};\nconst body = $json.body || $json;\nconst clientId = Number(body.client_id);\nif (!clientId) throw new Error('client_id is required');\nconst addDays = d => { const x = new Date(); x.setDate(x.getDate() + Number(d||7)); return x.toISOString().slice(0,10); };\nconst tasks = [];\nconst seen = new Set();\nconst push = t => { const k = t.title.toLowerCase().trim(); if (seen.has(k)) return; seen.add(k); tasks.push(t); };\n\nif (body.source === 'onboarding') {\n  for (const s of (body.services || [])) for (const [title, role, prio, d] of (SOP[s] || []))\n    push({ client_id: clientId, title, description: `SOP task for ${s}`, service: s, assignee_role: role, priority: prio, due_date: addDays(d), source: 'onboarding' });\n}\nfor (const t of (body.ai_tasks || []))\n  push({ client_id: clientId, title: t.title, description: t.description || '', service: t.service || 'General', assignee_role: ROLE[t.service] || 'Account Manager', priority: ['low','medium','high','urgent'].includes(t.priority) ? t.priority : 'medium', due_date: addDays(t.due_in_days), source: body.source === 'onboarding' ? 'ai_plan' : (body.source || 'manual') });\n\nreturn tasks.map(t => ({ json: t }));\n"
+      },
+      "id": "4a9473f2-fc38-4986-8f61-de03546aa795",
+      "name": "Build Task List (SOP + AI)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO tasks (client_id, title, description, service, assignee_role, priority, due_date, source)\nVALUES ($1,$2,$3,$4,$5,$6,$7::date,$8) RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_id, $json.title, $json.description, $json.service, $json.assignee_role, $json.priority, $json.due_date, $json.source ] }}"
+        }
+      },
+      "id": "d6158498-8ab2-4477-a23c-f3355d0f5fa3",
+      "name": "Insert Tasks",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        288,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldsToAggregate": {
+          "fieldToAggregate": [
+            {
+              "fieldToAggregate": "id"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b7f83135-29fc-48ed-a8ac-0a10043686a8",
+      "name": "Count Created",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        528,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, created: $json.id.length, task_ids: $json.id } }}",
+        "options": {}
+      },
+      "id": "eef6194b-e1ac-4094-9933-c908136eeefd",
+      "name": "Respond to Caller",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        768,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "ac31e1bc-c13f-4b3a-b54c-e651549f85ab",
+      "name": "Monthly · 1st 9 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, business_name, services FROM clients WHERE status = 'active';",
+        "options": {}
+      },
+      "id": "291940d9-4067-40f5-b48d-7d260e0e099a",
+      "name": "Get Active Clients",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        544
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst RECUR = {\n  'SEO': [['Monthly rank & backlink report','SEO Specialist','medium',5],['On-page optimisation sprint','SEO Specialist','medium',15]],\n  'Social Media Management': [['Monthly content calendar (12 posts + 8 reels)','Social Media Manager','high',3],['Community management & DM review','Social Media Manager','medium',30]],\n  'Performance Ads': [['Creative refresh – 4 new ad variants','Ads Specialist','high',7],['Budget pacing & ROAS review','Ads Specialist','high',14]],\n  'Content Marketing': [['Publish 4 blog posts','Content Writer','medium',28]],\n  'Email Marketing': [['Monthly newsletter','Email Marketer','medium',10]],\n  'Website Development': [['Website maintenance & backups','Web Developer','low',10]],\n};\nconst month = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });\nconst addDays = d => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0,10); };\nconst out = [];\nfor (const c of $input.all().map(i => i.json))\n  for (const s of (c.services || []))\n    for (const [title, role, prio, d] of (RECUR[s] || []))\n      out.push({ json: { client_id: c.id, title: `${title} — ${month}`, description: `Recurring ${s} deliverable for ${c.business_name}`, service: s, assignee_role: role, priority: prio, due_date: addDays(d), source: 'recurring' } });\nreturn out;\n"
+      },
+      "id": "c2e1579f-6052-40b4-8c1f-a79cf0bb7846",
+      "name": "Generate Recurring Tasks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO tasks (client_id, title, description, service, assignee_role, priority, due_date, source)\nVALUES ($1,$2,$3,$4,$5,$6,$7::date,$8) RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_id, $json.title, $json.description, $json.service, $json.assignee_role, $json.priority, $json.due_date, $json.source ] }}"
+        }
+      },
+      "id": "88b17203-fef8-40fe-afe8-84d66090898f",
+      "name": "Insert Recurring Tasks",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        528,
+        544
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "8d2a969a-be7d-4fd7-b6d8-41548f9627c3",
+      "name": "Daily · 9:30 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT t.id, t.title, t.priority, t.assignee_role, t.due_date, c.business_name,\n       CASE WHEN t.due_date < current_date THEN 'overdue' ELSE 'today' END AS bucket\nFROM tasks t JOIN clients c ON c.id = t.client_id\nWHERE t.status <> 'done' AND t.due_date <= current_date\nORDER BY t.due_date, CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END;",
+        "options": {}
+      },
+      "id": "ec3f19b0-355e-486c-a714-1c90776dabdd",
+      "name": "Overdue & Due Today",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        800
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $input.all().map(i => i.json).filter(r => r.id);\nif (!rows.length) return [{ json: { text: '✅ <b>Daily task digest</b>\\nNothing overdue or due today. Great work, team!' } }];\nconst fmt = r => `• [${r.priority.toUpperCase()}] ${r.business_name} — ${r.title} (${r.assignee_role})`;\nconst overdue = rows.filter(r => r.bucket === 'overdue');\nconst today = rows.filter(r => r.bucket === 'today');\nlet text = `📋 <b>Daily task digest</b>\\n`;\nif (overdue.length) text += `\\n🔴 <b>Overdue (${overdue.length})</b>\\n` + overdue.map(fmt).join('\\n');\nif (today.length) text += `\\n\\n🟡 <b>Due today (${today.length})</b>\\n` + today.map(fmt).join('\\n');\nreturn [{ json: { text } }];\n"
+      },
+      "id": "3b7c33d8-cb56-47fe-8144-1bf69753a8f5",
+      "name": "Format Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ae31bae2-31a6-4b6f-af6a-5576d5f26611",
+      "name": "Send Digest",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        800
+      ],
+      "webhookId": "6953a3b3-9fd2-4fba-8e8e-4d8721381017",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Task Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build Task List (SOP + AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Task List (SOP + AI)": {
+      "main": [
+        [
+          {
+            "node": "Insert Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Tasks": {
+      "main": [
+        [
+          {
+            "node": "Count Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Created": {
+      "main": [
+        [
+          {
+            "node": "Respond to Caller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monthly · 1st 9 AM": {
+      "main": [
+        [
+          {
+            "node": "Get Active Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Clients": {
+      "main": [
+        [
+          {
+            "node": "Generate Recurring Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Recurring Tasks": {
+      "main": [
+        [
+          {
+            "node": "Insert Recurring Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily · 9:30 AM": {
+      "main": [
+        [
+          {
+            "node": "Overdue & Due Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Overdue & Due Today": {
+      "main": [
+        [
+          {
+            "node": "Format Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

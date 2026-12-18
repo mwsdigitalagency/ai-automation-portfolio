@@ -1,0 +1,382 @@
+{
+  "name": "MWS Site · Save Lead (HubSpot + Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧲 MWS Site · Save Lead\nTwo ways in: the website chat's call-back form (POST `/webhook/mws-site-lead`, CORS: mwsdigital.in) and the chatbot (a number typed in chat). Finds the contact in HubSpot by phone/email, creates or updates it, then sends a Telegram alert. If HubSpot fails, the alert still goes out and says so.\nNeeds the n8n credential **HubSpot – MWS Site** (type *HubSpot Service Key*, scopes `crm.objects.contacts.read` + `crm.objects.contacts.write`) on both HubSpot nodes.",
+        "width": 1000,
+        "height": 240,
+        "color": 4
+      },
+      "id": "225b6fa5-2dae-5368-bdad-4ae239fb3fa2",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mws-site-lead",
+        "responseMode": "lastNode",
+        "options": {
+          "allowedOrigins": "https://mwsdigital.in,https://www.mwsdigital.in,http://127.0.0.1:8771,http://localhost:8771",
+          "ignoreBots": true
+        }
+      },
+      "id": "245a6891-2219-5fce-b8a1-1c45b5e02c21",
+      "name": "Lead form (website)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -80
+      ],
+      "webhookId": "ef9eeb8f-68e5-4b0d-aa71-aef514c1b1cf"
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "phone",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "business",
+              "type": "string"
+            },
+            {
+              "name": "city",
+              "type": "string"
+            },
+            {
+              "name": "need",
+              "type": "string"
+            },
+            {
+              "name": "page",
+              "type": "string"
+            },
+            {
+              "name": "session_id",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "1c326d9e-db1a-53e0-983f-a416ddd76c6a",
+      "name": "From chatbot",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Clean the lead (from the widget form or from the chatbot) and get it ready for HubSpot + Telegram.\nconst raw = $input.first().json;\nconst i = raw.body && typeof raw.body === 'object' ? raw.body : raw;   // webhook puts the form in body\nconst viaForm = !!(raw.body && typeof raw.body === 'object');\nconst clean = (s, max = 300) => String(s ?? '').replace(/\\s+/g, ' ').trim().slice(0, max);\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst bot = clean(i.website, 50) !== '';                                 // hidden honeypot field\nconst name = clean(i.name, 80);\nlet digits = clean(i.phone, 40).replace(/\\D/g, '');\nif (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);\nif (digits.length === 10) digits = '91' + digits;                        // Indian number without country code\nconst emailRaw = clean(i.email, 120).toLowerCase();\nconst email = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(emailRaw) ? emailRaw : '';\nconst hasPhone = digits.length >= 11 && digits.length <= 15;\nconst valid = !bot && (hasPhone || email !== '') && (viaForm ? name !== '' && hasPhone : true);\nconst phone = hasPhone ? '+' + digits : '';\nconst business = clean(i.business, 120);\nconst city = clean(i.city, 60);\nconst need = clean(i.need, 400);\nconst page = clean(i.page, 120);\nconst source = viaForm ? 'chat form' : clean(i.source || 'chat message', 40);\nconst today = new Date().toISOString().slice(0, 10);\n\nconst parts = (name || 'Website visitor').split(' ');\nconst props = {\n  firstname: parts.shift(),\n  lastname: parts.join(' '),\n  message: `Website chatbot (${source}) ${today}: ${need || 'asked for a call back'}${page ? ' | page ' + page : ''}`,\n};\nif (phone) props.phone = phone;\nif (email) props.email = email;\nif (business) props.company = business;\nif (city) props.city = city;\n\nconst filterGroups = [];\nif (phone) filterGroups.push({ filters: [{ propertyName: 'phone', operator: 'EQ', value: phone }] });\nif (email) filterGroups.push({ filters: [{ propertyName: 'email', operator: 'EQ', value: email }] });\n\nreturn [{ json: {\n  valid, name, phone, digits, email, business, city, need, page, source, props,\n  search: { filterGroups, properties: ['firstname', 'phone', 'email'], limit: 1 },\n  safe: { name: esc(name || 'Website visitor'), email: esc(email), business: esc(business), city: esc(city), need: esc(need), page: esc(page), source: esc(source) },\n} }];"
+      },
+      "id": "9df965c4-f3e4-54cb-8db4-488417cc78d7",
+      "name": "Prepare lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid-1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3c15d6e2-57e3-558d-82ec-052f7940723a",
+      "name": "Looks real?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/search",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "options": {
+          "timeout": 15000
+        },
+        "jsonBody": "={{ JSON.stringify($json.search) }}"
+      },
+      "id": "3c28e184-4b10-5c9b-bde7-f5e5fe1015d3",
+      "name": "Find in HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.total > 0 ? 'PATCH' : 'POST' }}",
+        "url": "={{ 'https://api.hubapi.com/crm/v3/objects/contacts' + ($json.total > 0 ? '/' + $json.results[0].id : '') }}",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "options": {
+          "timeout": 15000
+        },
+        "jsonBody": "={{ JSON.stringify({ properties: Object.assign({}, $('Prepare lead').item.json.props, $json.total > 0 ? {} : { lifecyclestage: 'lead', hs_lead_status: 'NEW' }) }) }}"
+      },
+      "id": "06908a2a-198f-5331-b94f-ba46475acda2",
+      "name": "Create or update in HubSpot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the Telegram alert.\nconst lead = $('Prepare lead').first().json;\nconst found = $('Find in HubSpot').first().json;\nconst saved = $json;\nconst ok = !!(saved && saved.id && !saved.error);\nconst updated = ok && found && found.total > 0;\nconst err = (saved && saved.error && (saved.error.message || saved.error)) || 'no reply';\nconst hub = ok\n  ? `${updated ? '🔁 updated' : '✅ new contact'} · <a href=\"https://app-na2.hubspot.com/contacts/YOUR_HUBSPOT_PORTAL_ID/record/0-1/${saved.id}\">open in HubSpot</a>`\n  : `⚠️ not saved in HubSpot (${String(err).slice(0, 120).replace(/[<>&]/g, '')})`;\nconst s = lead.safe;\nconst lines = [\n  `🤖 <b>New lead from website chat</b> (${s.source})`,\n  `👤 ${s.name}`,\n  lead.phone && `📞 ${lead.phone} · <a href=\"https://wa.me/${lead.digits}\">WhatsApp</a>`,\n  s.email && `✉️ ${s.email}`,\n  (s.business || s.city) && `🏢 ${[s.business, s.city].filter(Boolean).join(' · ')}`,\n  s.need && `💬 ${s.need}`,\n  s.page && `📄 ${s.page}`,\n  `HubSpot: ${hub}`,\n].filter(Boolean);\nreturn [{ json: { text: lines.join('\\n'), hubspot: ok ? (updated ? 'updated' : 'created') : 'failed' } }];"
+      },
+      "id": "b8ffd7a4-7dd4-59af-a8d9-a20c32075230",
+      "name": "Build alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "c75453b5-1ecf-5454-96a0-dc82f3dfc11c",
+      "name": "Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        -100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "ok",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "r2",
+              "name": "result",
+              "type": "string",
+              "value": "saved"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "843a6e95-f624-5931-9b91-ac2f881429e2",
+      "name": "Saved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1560,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b1",
+              "name": "ok",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "b2",
+              "name": "result",
+              "type": "string",
+              "value": "Please enter your name and a full WhatsApp number (10 digits, or with country code)."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "57789497-3300-5d8d-93d0-0bd44832ef2f",
+      "name": "Not saved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        680,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Lead form (website)": {
+      "main": [
+        [
+          {
+            "node": "Prepare lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From chatbot": {
+      "main": [
+        [
+          {
+            "node": "Prepare lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare lead": {
+      "main": [
+        [
+          {
+            "node": "Looks real?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Looks real?": {
+      "main": [
+        [
+          {
+            "node": "Find in HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find in HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Create or update in HubSpot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update in HubSpot": {
+      "main": [
+        [
+          {
+            "node": "Build alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build alert": {
+      "main": [
+        [
+          {
+            "node": "Telegram alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram alert": {
+      "main": [
+        [
+          {
+            "node": "Saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

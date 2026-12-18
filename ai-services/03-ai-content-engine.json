@@ -1,0 +1,421 @@
+{
+  "name": "MWS AI · 3 AI Content Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🎬 AI Content Engine\n**Every Monday 8 AM** (or on demand via form) for each active client: AI content strategist plans the week — **7 pieces** (reels, carousels, posts, stories) with hook, scene-by-scene reel script, on-screen text, caption, hashtags and CTA, in the client's brand voice.\nSaved to `svc_content` (status draft → send drafts to the Content Approval workflow) and emailed to the owner as a branded content calendar + Telegram summary.",
+        "width": 680,
+        "height": 280,
+        "color": 4
+      },
+      "id": "1e52135c-9e3a-4979-9c89-4890b472d736",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "848f5a9c-25e2-418e-9c5e-90fd6bacf24c",
+      "name": "Monday 8 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT slug AS client_slug, '' AS focus FROM svc_clients WHERE active;",
+        "options": {}
+      },
+      "id": "05cb1bcf-b8ac-4ab0-bb56-78afc44e765b",
+      "name": "Active Clients",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        -20
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "Generate this week's content",
+        "formDescription": "AI content plan on demand.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Client code",
+              "requiredField": true,
+              "placeholder": "mws-digital"
+            },
+            {
+              "fieldLabel": "Focus / offer this week",
+              "requiredField": false,
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "path": "ai-content-plan",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Generating… the plan will arrive by email in about a minute ✅"
+            }
+          }
+        }
+      },
+      "id": "ec4239fc-3b28-4e9c-9dd1-c94639fab8a1",
+      "name": "Generate Content Now",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        160
+      ],
+      "webhookId": "c0c2f950-78d9-494f-ac77-36fc752db0f5"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dc55a486-bf87-4e18-9159-fca8b3ad3a93",
+              "name": "client_slug",
+              "value": "={{ $json.client_slug || $json['Client code'] || 'mws-digital' }}",
+              "type": "string"
+            },
+            {
+              "id": "92bfc34d-5225-4422-a85a-2bb4804ec3d1",
+              "name": "focus",
+              "value": "={{ $json.focus ?? $json['Focus / offer this week'] ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cd2f16d5-e316-4f34-ab45-07938b189dc4",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM svc_clients WHERE slug = $1 AND active LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.client_slug ] }}"
+        }
+      },
+      "id": "c4bfc6cd-0ad0-4950-afe2-5b9526c23295",
+      "name": "Load Client Config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        60
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Business: {{ $('Load Client Config').item.json.business_name }} — {{ $('Load Client Config').item.json.category }} in {{ $('Load Client Config').item.json.city }}\nServices: {{ $('Load Client Config').item.json.services }}\nBrand voice: {{ $('Load Client Config').item.json.brand_voice }}\nThis week's focus/offer: {{ $('Normalize Request').item.json.focus || 'none — use evergreen topics' }}\nWeek starting: {{ $now.startOf('week').toFormat('d LLL yyyy') }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a senior social media strategist for local businesses in India. Plan 7 pieces for Instagram (mix: 3 reels, 2 carousels, 1 static post, 1 story), each for day 1-7. Use proven hooks, local relevance and the 3E mix (educate, entertain, earn trust); 1 piece may sell softly. Reels: scene-by-scene script, 15-30 sec, with on-screen text. Captions in the brand voice (English or Hinglish), 5-10 relevant hashtags incl. local ones, clear CTA. Only mention a festival or date if you are sure it falls in this week."
+        }
+      },
+      "id": "6c6239d4-1080-4365-877b-5b0c0a360e11",
+      "name": "AI Content Strategist",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        960,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "id": "fd9e1e42-4e5b-4c65-9e14-290d1d1a837b",
+      "name": "Gemini · AI Content Strategist",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        920,
+        260
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n \"theme\": \"Weekly theme\",\n \"items\": [\n  {\n   \"day\": 1,\n   \"format\": \"reel\",\n   \"topic\": \"...\",\n   \"hook\": \"...\",\n   \"script\": \"Scene 1: ...\",\n   \"on_screen_text\": \"...\",\n   \"caption\": \"...\",\n   \"hashtags\": \"#noida #...\",\n   \"cta\": \"DM us 'PLAN'\"\n  }\n ]\n}"
+      },
+      "id": "54f6eab4-60f6-4077-964c-74cd2287231d",
+      "name": "Parser · AI Content Strategist",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Branded email wrapper — logo/name header, title, body, CTA, signature, footer (brand from svc_clients)\nfunction brandEmail(B, o) {\n  const dark = B.brand_dark || '#06051A', acc = B.brand_color || '#FF6A4D';\n  const head = B.logo_url ? '<img src=\"' + B.logo_url + '\" alt=\"' + B.business_name + '\" width=\"170\" style=\"display:block;border:0;width:170px;height:auto\">'\n                          : '<span style=\"color:#fff;font-size:22px;font-weight:bold\">' + B.business_name + '</span>';\n  const wa = B.whatsapp ? 'https://wa.me/' + String(B.whatsapp).replace(/\\D/g, '') : '';\n  const cta = o.ctaText ? '<tr><td style=\"padding:6px 32px 26px\"><a href=\"' + o.ctaUrl + '\" style=\"display:inline-block;background:' + acc + ';color:#fff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px;font-size:15px\">' + o.ctaText + '</a></td></tr>' : '';\n  const title = o.title ? '<tr><td style=\"background:' + dark + ';padding:0 32px 24px;color:#fff;font-size:23px;font-weight:bold;line-height:1.3\">' + o.title + '<div style=\"width:48px;height:4px;background:' + acc + ';margin-top:12px;border-radius:2px\"></div></td></tr>' : '';\n  const contact = [B.phone ? '📞 ' + B.phone : '', wa ? '💬 <a href=\"' + wa + '\" style=\"color:#1d1d2b\">WhatsApp</a>' : '', B.website ? '🌐 <a href=\"' + B.website + '\" style=\"color:#1d1d2b\">' + B.website.replace(/^https?:\\/\\//, '').replace(/\\/$/, '') + '</a>' : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');\n  const sig = '<tr><td style=\"padding:4px 32px 26px\"><div style=\"border-top:1px solid #e6e6ef;padding-top:16px;font-size:14px;line-height:1.7\"><b>' + (B.owner_name || B.business_name) + '</b><br><span style=\"color:' + acc + ';font-weight:bold\">' + B.business_name + '</span><br>' + contact + (B.city ? '<br><span style=\"color:#777\">' + B.city + '</span>' : '') + '</div></td></tr>';\n  return '<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#f2f2f7\"><span style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + (o.preheader || '') + '</span>'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#f2f2f7;padding:24px 0\"><tr><td align=\"center\">'\n    + '<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;width:100%;background:#fff;border-radius:14px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d1d2b\">'\n    + '<tr><td style=\"background:' + dark + ';padding:22px 32px\">' + head + '</td></tr>' + title\n    + '<tr><td style=\"padding:26px 32px 8px;font-size:15px;line-height:1.65\">' + o.bodyHtml + '</td></tr>' + cta + sig\n    + '<tr><td style=\"background:' + dark + ';padding:14px 32px;color:#a9a8c3;font-size:12px\">© ' + new Date().getFullYear() + ' ' + B.business_name + (o.footer ? ' · ' + o.footer : '') + '</td></tr>'\n    + '</table></td></tr></table></body></html>';\n}\nconst waLink = (num, text) => num ? 'https://wa.me/' + String(num).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') + '?text=' + encodeURIComponent(text || '') : '';\n\nconst B = $('Load Client Config').item.json;\nconst o = $('AI Content Strategist').item.json.output;\nconst items = o.items || [];\nconst icon = { reel: '🎬', carousel: '🖼️', post: '📌', static: '📌', story: '⏱️' };\nconst rows = items.map(i => '<tr><td style=\"padding:12px;border-bottom:1px solid #eee;vertical-align:top;width:70px\"><b>Day ' + i.day + '</b><br>' + (icon[(i.format||'').toLowerCase()] || '•') + ' ' + i.format + '</td>'\n  + '<td style=\"padding:12px;border-bottom:1px solid #eee\"><b>' + i.topic + '</b><br><i>Hook:</i> ' + i.hook + (i.script ? '<br><i>Script:</i> ' + String(i.script).replace(/\\n/g, '<br>') : '')\n  + (i.on_screen_text ? '<br><i>On-screen:</i> ' + i.on_screen_text : '') + '<br><i>Caption:</i> ' + i.caption + '<br><span style=\"color:#888\">' + i.hashtags + '</span><br><b>CTA:</b> ' + i.cta + '</td></tr>').join('');\nconst body = '<p>Here is your content plan for this week — theme: <b>' + (o.theme || '') + '</b>. Reply or WhatsApp us for any changes.</p><table width=\"100%\" cellspacing=\"0\" style=\"font-size:14px\">' + rows + '</table>';\nreturn { json: { count: items.length, theme: o.theme, items_json: JSON.stringify(items),\n  html: brandEmail(B, { title: 'Your content plan for this week 🎬', preheader: o.theme, bodyHtml: body, footer: 'Content Engine' }) } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "8b06f70f-4507-4b8b-9d4d-a62e19826bca",
+      "name": "Calendar Email + Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ins AS (\nINSERT INTO svc_content (client_slug, week_start, day, format, topic, hook, script, caption, hashtags)\nSELECT $1, date_trunc('week', now())::date, x.day, x.format, x.topic, x.hook, x.script, x.caption, x.hashtags\nFROM jsonb_to_recordset($2::jsonb) AS x(day int, format text, topic text, hook text, script text, caption text, hashtags text)\nRETURNING id)\nSELECT COUNT(*) AS saved FROM ins;",
+        "options": {
+          "queryReplacement": "={{ [ $('Normalize Request').item.json.client_slug, $json.items_json ] }}"
+        }
+      },
+      "id": "020a8b7c-3a19-43f5-9563-8bfd64d2c148",
+      "name": "Save Content Drafts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1460,
+        40
+      ],
+      "credentials": {
+        "postgres": {
+          "name": "Postgres (Supabase)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Load Client Config').item.json.owner_email }}",
+        "subject": "=🎬 This week's content plan — {{ $('Load Client Config').item.json.business_name }}",
+        "emailType": "html",
+        "message": "={{ $('Calendar Email + Rows').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "MWS Content Engine"
+        }
+      },
+      "id": "f2372b7a-5d7e-4f70-a115-0b43146d27f6",
+      "name": "Email Content Calendar",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1700,
+        40
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "bef22499-ca62-4fe3-ad3b-f499635b2f88"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Load Client Config').item.json.telegram_chat_id }}",
+        "text": "=🎬 <b>Content plan ready — {{ $('Load Client Config').item.json.business_name }}</b>\nTheme: {{ $('Calendar Email + Rows').item.json.theme }}\n{{ $('Save Content Drafts').item.json.saved }} pieces saved as drafts. Full calendar is in your email.",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "abb80566-55f7-412f-bd3e-e799441c0283",
+      "name": "Telegram Summary",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1940,
+        40
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram bot"
+        }
+      },
+      "webhookId": "11e90386-83ca-47fb-bed4-d0dd152e1752"
+    }
+  ],
+  "connections": {
+    "Gemini · AI Content Strategist": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Content Strategist",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parser · AI Content Strategist": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Content Strategist",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monday 8 AM": {
+      "main": [
+        [
+          {
+            "node": "Active Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Active Clients": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Content Now": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Load Client Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Client Config": {
+      "main": [
+        [
+          {
+            "node": "AI Content Strategist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Content Strategist": {
+      "main": [
+        [
+          {
+            "node": "Calendar Email + Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar Email + Rows": {
+      "main": [
+        [
+          {
+            "node": "Save Content Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Content Drafts": {
+      "main": [
+        [
+          {
+            "node": "Email Content Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Content Calendar": {
+      "main": [
+        [
+          {
+            "node": "Telegram Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
